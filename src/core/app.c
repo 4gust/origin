@@ -53,6 +53,8 @@
 #include "core/video.h"
 #include "core/desktop.h"
 #include "ui/scrollbar.h"
+#include "ui/desk.h"
+#include "screens/livelist.h"
 #include "core/clockfmt.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -297,7 +299,10 @@ static uint32_t fg_on(uint32_t a, uint32_t b) {
   float L = (lum_of(a) + lum_of(b)) / 2;
   return (1.05f / (L + 0.05f)) >= ((L + 0.05f) / 0.05f) ? 0xffffffffu : 0xff14111cu;
 }
+static const uint32_t BRASS[4] = { 0xb9925c, 0xd4b483, 0xeadbbd, 0x6e5533 }; /* the desktop style's quiet accent */
 static void set_accent(const uint32_t c[4]) {
+  if (gfx_skin() && accent_dynamic()) /* (instead of each title's colour) */
+    c = BRASS;
   uint32_t to[5] = { 0xff000000u | c[0], 0xff000000u | c[1], 0xff000000u | c[2], 0xff000000u | c[3],
                      fg_on(c[0], c[1]) };
   if (accSet && to[0] == accTo[0])
@@ -378,7 +383,10 @@ static int palette_accent(const Palette *p, int logo, uint32_t out[4]) {
 uint32_t accent_preview(const char *mode, const char *poster, uint32_t logo, uint32_t out[2]) {
   uint32_t c[4];
   const uint32_t *rgb = fixed_accent(mode);
-  if (!strcmp(mode, "logo")) {
+  int brass = gfx_skin() && (!strcmp(mode, "logo") || !strcmp(mode, "adaptive"));
+  if (brass)
+    rgb = BRASS;
+  else if (!strcmp(mode, "logo")) {
     Swatch swatch;
     rgb2hsl((logo >> 16) & 255, (logo >> 8) & 255, logo & 255, &swatch.h, &swatch.s, &swatch.l);
     accent_of(&swatch, NULL, c);
@@ -1207,7 +1215,7 @@ int app_sidebar_on(void) {
   if (!desk_on() || welcome_is_open() || profiles_is_open() || kids_active() || (player_open() && !sidePageUnder))
     return 0;
   return SCR == SCR_HOME || SCR == SCR_DISC || SCR == SCR_LIB || SCR == SCR_SEARCH || SCR == SCR_CAT ||
-         SCR == SCR_COL || SCR == SCR_VIDS || SCR == SCR_CHAN;
+         SCR == SCR_COL || SCR == SCR_VIDS || SCR == SCR_CHAN || SCR == SCR_DETAIL || SCR == SCR_SIM || SCR == SCR_SET;
 }
 void app_sidebar_sync(void) {
   float w = app_sidebar_on() ? desk_sidebar_w() : 0;
@@ -1314,7 +1322,7 @@ static void sidebar_draw(void) {
   float by = SB_H - 2 * (SIDE_ROW + 4) - 16;
   if (by < y + 8)
     by = y + 8;
-  side_row(x, by, w, wide, "nav_set", T("Settings"), 0, focus == NAV_SET, NAV_SET, 1);
+  side_row(x, by, w, wide, "nav_set", T("Settings"), SCR == SCR_SET, focus == NAV_SET, NAV_SET, 1);
   by += SIDE_ROW + 4;
   int full_on = plat_fullscreen_on();
   float fx = wide ? x : x + (w - 104) / 2;
@@ -2379,9 +2387,8 @@ static void ptr_frame(void) {
   ptr_settle(now);
   const Hit *d = hit_at(PTR.x, PTR.y);
 #if SB_PRECISE_POINTER_NAV
-  if (d && (d->nav || ((SCR == SCR_HOME || (desk_on() && (SCR == SCR_DISC || SCR == SCR_COL))) && !app_overlay &&
-                       d->act && d->focus)))
-    return;
+  if (d && (d->nav || (!app_overlay && (SCR == SCR_HOME || desk_on()) && d->act && d->focus)))
+    return; /* (a clickable page item only lights up: hovering never selects it) */
 #else
   if (topNav.active && !(d && d->nav))
     ptr_nav_back();
@@ -2506,7 +2513,7 @@ void app_pointer_button(int down, float x, float y) {
 #if SB_WINDOWED
     if (player_open()) {
       const Hit *f = hit_at(x, y);
-      if (f && (f->act == fs_act || f->act == mini_act)) {
+      if (f && (f->act == fs_act || f->act == mini_act || f->act == desk_back_act)) {
         PTR.down = 3;
         PTR.act = *f;
         return;
@@ -2519,7 +2526,7 @@ void app_pointer_button(int down, float x, float y) {
       player_ptr(1, x, y);
       return;
     }
-    if (!app_overlay && scrollbar_press(x, y)) {
+    if (scrollbar_press(x, y)) {
       PTR.down = 5;
       PTR.hold = 1;
       topnav_leave();
@@ -2604,9 +2611,16 @@ static void content_wheel(float dx, float dy, float x, float y, int shift) {
   float delta = PTR.wheelAxis == WHEEL_HORIZONTAL ? dx : dy;
   if (!delta)
     return;
-  if (PTR.wheelAxis == WHEEL_VERTICAL && !app_overlay && scrollbar_wheel(delta)) {
+  if (PTR.wheelAxis == WHEEL_VERTICAL && scrollbar_wheel(delta)) {
     PTR.hold = 1; /* the page holds where the wheel left it */
     topnav_leave();
+    return;
+  }
+  if (desk_on() && SCR == SCR_DISC && !app_overlay && board_is_live()) {
+    if (PTR.wheelAxis == WHEEL_VERTICAL) {
+      PTR.hold = 1;
+      livelist_wheel(delta);
+    }
     return;
   }
   if ((SCR == SCR_HOME || (desk_on() && (SCR == SCR_DISC || SCR == SCR_COL))) && !app_overlay) {
@@ -2616,6 +2630,8 @@ static void content_wheel(float dx, float dy, float x, float y, int shift) {
       board_home_wheel(-1, 0, delta);
     return;
   }
+  if (desk_on()) /* a desktop's wheel scrolls, it never moves the selection */
+    return;
   if ((delta > 0 && PTR.wacc < 0) || (delta < 0 && PTR.wacc > 0))
     PTR.wacc = 0;
   PTR.wacc += delta;
@@ -3478,11 +3494,16 @@ static void page_draw(void) {
     phone_bars_draw();
   else if (!skip || !strstr(skip, "bar"))
     topnav_draw();
+  if (desk_on() && (SCR == SCR_SIM || SCR == SCR_CAT || SCR == SCR_COL || SCR == SCR_CHAN))
+    desk_back(app_rtl() ? SB_W - 48 - desk_button_w("ph_back", T("Back")) : 48, 36, NULL);
   for (int k = 0; k < nseenOv; k++)
     if (seenOv[k] != app_overlay && seenOv[k]->draw)
       seenOv[k]->draw(); /* closing ones (they draw nothing once gone) */
-  if (app_overlay && app_overlay->draw)
+  if (app_overlay && app_overlay->draw) {
+    if (desk_on())
+      scrollbar_frame(); /* (the wheel is the sheet's now, not the page's under it) */
     app_overlay->draw();
+  }
 }
 /* the page as it shows under the sheets and cards (its backdrop, the screen, the top bar), for their glass: drawn once
    into the glass's own small picture; what it adds for the pointer is dropped */

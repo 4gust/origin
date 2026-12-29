@@ -26,6 +26,8 @@
 #include "core/stremio.h"
 #include "core/streamid.h"
 #include "core/json.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 
 #define MAXG (ADDONS_MAX + 1) /* "Last used", then one group per addon */
 #define MAXITEMS 151
@@ -1299,6 +1301,12 @@ static void draw_info(float x0, int rtl) {
     gfx_opacity_pop();
   }
 }
+static void list_scroll(float pos, int now) { /* a desktop's wheel and scrollbar */
+  if (now)
+    qt_set(&S.listY, -pos);
+  else
+    qt_to(&S.listY, -pos, 0.18f);
+}
 static void draw(void) {
   float a = S.closing ? S.out.v : S.open ? S.op.v : 0;
   if (a <= 0.001f)
@@ -1346,6 +1354,13 @@ static void draw(void) {
     gfx_offset_pop();
     if (!f)
       gfx_opacity_pop();
+    if (desk_on()) { /* a way out to see and click */
+      const char *cl = T("Close");
+      float cw = 36 + 10 + text_width(cl, 21, 600, 0) + 22, cx = rtl ? px + w + 12 : px - cw - 12;
+      if (S.open)
+        hit_act(cx, py, cw, h, outside_act, 0, 0);
+      draw_pill(cx, py, cw, h, 0, WHITE_A(20), "ph_close", cl, rtl, al);
+    }
   }
   y += 30 + 6;
   text_draw(S.title, lx, y + (44 - text_line_height(36)) / 2, 36, 700, WHITE_A(255), -0.4f, LW, al);
@@ -1500,6 +1515,11 @@ a name line and two lines of words in the waiting look), fading down the list */
   }
   gfx_offset_pop();
   gfx_clip_pop();
+  if (desk_on() && S.n && S.open && !(S.infoK.v > 0.001f)) {
+    float total = LIST_PAD + S.itemY[S.n - 1] + S.itemH[S.n - 1] + 24;
+    scrollbar_place(rtl ? sx + 8 : sx + SW - 16);
+    scrollbar_add(CLIP_Y, SB_H - CLIP_Y - 16, total, SB_H - CLIP_Y, -S.listY.to, list_scroll, NULL);
+  }
   if (S.infoK.v > 0.001f && S.infoS)
     draw_info(x0, rtl);
   gfx_offset_pop();

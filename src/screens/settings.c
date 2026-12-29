@@ -5045,6 +5045,11 @@ static void draw_row(const Setting *o, int i, float x, float y, float h, int f, 
     if (!o->off)
       line(rtl ? "\xe2\x80\xb9 " : " \xe2\x80\xba", R, vy, 34, 26, 600, cc, 0, 0, ar);
     float vx = rtl ? R + aw : R - aw;
+    if (desk_on() && !o->off) { /* a desktop: the value in its box, as a control to click */
+      float in = light ? 32 : 16; /* (focused: room for the ‹ too) */
+      gfx_ring(rtl ? R - 12 : R - aw - vw - in, vy - 4, aw + vw + in + 12, 42, 3, 1.5f,
+               light ? BLACK_A(110) : WHITE_A(50));
+    }
     float va = 1, vd = 0;
     if (r->vDir && ve < 0.18f) {
       float e = ease_apply(EASE_SNAP, ve / 0.18f);

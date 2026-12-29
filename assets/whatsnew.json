@@ -1,15 +1,15 @@
 {
-  "version": "3.4.0",
+  "version": "3.5.0",
   "items": [
     {
       "icon": "g_bolt",
-      "title": "Desktop mode",
-      "text": "A sidebar, free scrolling with a scrollbar and more on the screen. Settings > Appearance has the TV style."
+      "title": "A new desktop look",
+      "text": "Calm ink and paper, serif titles and named buttons. The TV style is unchanged."
     },
     {
       "icon": "wn_subs",
-      "title": "Intros skip by themselves",
-      "text": "Intro and recap times come from TheIntroDB, IntroDB and AniSkip. Turn it off in Settings > Playback."
+      "title": "A clearer title page",
+      "text": "Back buttons, a season dropdown, a readable episode list, and scrolling no longer selects."
     }
   ],
   "support": {

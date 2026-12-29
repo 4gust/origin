@@ -37,6 +37,10 @@ void sglass_free(SGlass *g) {
 #include <stdlib.h>
 #include <SDL2/SDL.h>
 void sglass_bake(SGlass *g, float x, float y, float w, float h) {
+  if (gfx_skin()) { /* a flat panel: no blur to make */
+    g->ok = 0;
+    return;
+  }
   Uint32 tb0 = SDL_GetTicks();
   int W = (int)ceilf(w / 4), H = (int)ceilf(h / 4); /* the blur works from a quarter of the sheet in each direction */
   int FW = (int)ceilf(w / 2), FH = (int)ceilf(h / 2);
@@ -138,6 +142,11 @@ void sglass_tick(SGlass *g, float dt) {
   tween_tick(&g->a, dt);
 }
 void sglass_draw(const SGlass *g, float x, float y, float w, float h, float r) {
+  if (gfx_skin()) {
+    gfx_rrect(x, y, w, h, r, SHEET);
+    gfx_ring(x, y, w, h, r, 1, WHITE_A(34));
+    return;
+  }
   if (!(g->ok && g->a.v >= 0.999f && gfx_opacity_now() >= 0.999f))
     gfx_rrect(x, y, w, h, r, SHEET); /* (under the glass once it is fully in: hidden) */
   if (g->ok && g->a.v > 0.001f)
@@ -168,6 +177,12 @@ void lglass_light(float at) {
 void lglass_shell(float x, float y, float w, float h, float r, uint32_t body, float k) {
   if (k <= 0.004f)
     return;
+  if (gfx_skin()) {
+    if (body >> 24)
+      gfx_rrect(x, y, w, h, r, col_alpha(body, fminf(k, 1)));
+    gfx_ring(x, y, w, h, r, 1, WHITE_A((int)(fminf(46 * k, 90))));
+    return;
+  }
   gfx_shadow(x, y + h * 0.18f, w, h, r, fminf(h * 0.6f, 40), BLACK_A((int)(70 * fminf(k, 1))));
   if (body >> 24)
     gfx_rrect(x, y, w, h, r, col_alpha(body, fminf(k, 1)));
@@ -184,6 +199,10 @@ void lglass_accent(float x, float y, float w, float h, float r,
                    float a) { /* the lit one: accent glass, a glow from the top, a fine bright edge */
   if (a <= 0.004f)
     return;
+  if (gfx_skin()) {
+    gfx_rrect(x, y, w, h, r, col_alpha(ACC | 0xff000000u, a));
+    return;
+  }
   gfx_shadow(x, y + h * 0.18f, w, h, r, fminf(h * 0.6f, 40), col_alpha(ACC | 0xff000000u, 0.35f * a));
   gfx_rrect_v(x, y, w, h, r, col_alpha(ACC2 | 0xff000000u, 0.92f * a), col_alpha(ACC | 0xff000000u, 0.92f * a));
   gfx_rrect_v(x, y, w, h, r, WHITE_A((int)(48 * a)), WHITE_A(0));
@@ -204,6 +223,17 @@ float lglass_stretch(float *s, float *last, float x, float dt) {
    on), c how far its colours have turned, lit a focused (accent) row */
 void lglass_switch(float x, float y, float w, float h, float k, float c, int lit) {
   float r = h / 2;
+  if (gfx_skin()) { /* a flat square switch: the track outlined, filled as it comes on, a square knob */
+    uint32_t on = lit ? RGB(0x14, 0x12, 0x0e) : ACC | 0xff000000u;
+    gfx_rrect(x, y, w, h, r, lit ? BLACK_A(28) : WHITE_A(16));
+    gfx_rrect(x, y, w, h, r, col_alpha(on, c));
+    gfx_ring(x, y, w, h, r, 1.5f, lit ? BLACK_A(120) : WHITE_A((int)(90 * (1 - c))));
+    float kd = h - 10, kx = x + 5 + (w - 10 - kd) * k;
+    gfx_rrect(
+        kx, y + 5, kd, kd, 2,
+        col_mix(lit ? RGB(0x14, 0x12, 0x0e) : WHITE_A(200), lit ? RGB(0xf2, 0xea, 0xdc) : RGB(0x14, 0x12, 0x0e), c));
+    return;
+  }
   lglass_shell(x, y, w, h, r, lit ? WHITE_A(40) : RGBA(20, 20, 28, 120), 0.9f);
   if (c > 0.004f) {
     if (lit) {
@@ -238,7 +268,7 @@ void lglass_liquid(GLuint t, float x, float y, float w, float h, float r, float 
                             0.15f * sinf(tm * 0.71f + 4.4f + 2.3f * p)),
         sv = 0.32f + 0.1f * sinf(tm * 0.33f + 1.0f + p);
   lglass_light(su - 0.12f);
-  if (!t) {
+  if (!t || gfx_skin()) {
     lglass_shell(x, y, w, h, r, RGBA(14, 14, 22, 120), k);
     return;
   }

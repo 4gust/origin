@@ -19,10 +19,17 @@
 #include "core/recs.h"
 #include "core/upnext.h"
 #include "core/store.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
+#include "ui/widgets.h"
 #include <stdlib.h>
 #include <time.h>
 
-#define COLS 6
+static int sim_cols(void) { /* 6, or in the desktop style as many as fit */
+  int n = desk_on() ? (int)((SB_W - 96 - 28 + CARD_GAP) / (CARD_W + CARD_GAP)) : 6;
+  return n < 6 ? 6 : n;
+}
+#define COLS sim_cols()
 static struct {
   DetailParams p;
   ItemList items;
@@ -898,6 +905,12 @@ static void sim_focus(int i, int b) {
   if (was || G.idx != i)
     G.idx = i;
 }
+static void scroll_to(float pos, int now) {
+  if (now)
+    tween_set(&G.gridY, -pos);
+  else
+    tween_to(&G.gridY, -pos, 0.18f, EASE_OUT);
+}
 /* a card on screen takes its name and poster in the app's language once TMDB's answer is in (as Home's and Search's) */
 static void translate(Item *it) {
   const TmdbLoc *L = tmdb_loc(it->type, it->id, 1);
@@ -950,7 +963,7 @@ static void draw(void) {
       unsigned long long lk = lift_key(&G, i);
       lift_begin(lk, pass, pass ? hp : 0, x, y, CARD_W, CARD_H, CARD_R);
       translate(&G.items.items[i]);
-      card_draw(&G.items.items[i], x, y, 0, 1, abs(row - G.idx / COLS) <= 2);
+      card_draw(&G.items.items[i], x, y, 0, 1, desk_on() || abs(row - G.idx / COLS) <= 2);
       if (pass && hp > 0)
         hold_trace_draw(x, y, CARD_W, CARD_H, CARD_R, ease_apply(EASE_IN_OUT, hp));
       lift_end(lk, x, y, CARD_W, CARD_H, CARD_R);
@@ -959,6 +972,10 @@ static void draw(void) {
   gfx_offset_pop();
   gfx_opacity_pop();
   gfx_clip_pop();
+  if (G.items.n) {
+    int rows = (G.items.n + COLS - 1) / COLS;
+    scrollbar_add(top, SB_H - top - 16, 16 + rows * ROWH + 40, SB_H - top, -G.gridY.to, scroll_to, NULL);
+  }
 }
 /* gone from the screen: the asks still out are called off (their answers would be thrown away) */
 static void leave(void) {

@@ -34,6 +34,8 @@
 #include <string.h>
 #include "core/epid.h"
 #include "core/hit.h"
+#include "core/desktop.h"
+#include "ui/desk.h"
 
 #define CW 640.0f
 #define PX 36.0f
@@ -699,6 +701,8 @@ static void draw_menu(void) {
   int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   float y = cy + 40;
   text_draw(M.kind, lx, y + (30 - text_line_height(24)) / 2, 24, 600, WHITE_A(184), 0, W, al);
+  if (M.open && desk_on()) /* a desktop: a way out that can be seen */
+    desk_back(rtl ? cx + PX : cx + CW - PX - desk_button_w("ph_back", T("Close")), cy + 20, T("Close"));
   y += 30 + 6;
   text_draw_wrapped(M.it.name, lx, y + (46 - text_line_height(38)) / 2, W, 2, 38, 700, WHITE_A(255), -0.5f, al, 46);
   y += M.titleLines * 46;

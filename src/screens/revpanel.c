@@ -23,6 +23,9 @@
 #include "ui/icon.h"
 #include "ui/widgets.h"
 #include "ui/sound.h"
+#include "core/desktop.h"
+#include "ui/desk.h"
+#include "ui/scrollbar.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1305,6 +1308,12 @@ static void draw_left(float x, float top, int rtl) {
     gfx_opacity_pop();
   }
 }
+static void list_scroll(float pos, int now) { /* a desktop's wheel and scrollbar */
+  if (now)
+    qt_set(&R.listY, pos);
+  else
+    qt_to(&R.listY, pos, 0.18f);
+}
 static void draw_right(float x, float top, float bottom, int rtl) {
   int al = rtl ? ALIGN_RIGHT : ALIGN_LEFT;
   float tx = rtl ? x + RW : x, y = top, nx = R.zone == 0 ? nudge_x(&R.nudge) : 0,
@@ -1437,7 +1446,7 @@ static void draw_right(float x, float top, float bottom, int rtl) {
     return;
   }
   /* scrolled so the focused one shows whole */
-  if (R.zone == 1 && R.cIdx < R.nvis) {
+  if (R.zone == 1 && R.cIdx < R.nvis && !app_scroll_hold()) {
     int i = R.cIdx;
     float want = R.listY.to;
     if (R.cy[i] + R.ch[i] - want > vh)
@@ -1485,6 +1494,10 @@ static void draw_right(float x, float top, float bottom, int rtl) {
   gfx_offset_pop();
   gfx_opacity_pop();
   gfx_clip_pop();
+  if (desk_on()) {
+    scrollbar_place(rtl ? x - 14 : x + RW + 4);
+    scrollbar_add(y, vh, R.listH, vh, R.listY.to, list_scroll, NULL);
+  }
 }
 static void draw(void) {
   if (!R.open && !R.closing)
@@ -1548,6 +1561,8 @@ static void draw(void) {
     gfx_offset_pop();
     gfx_clip_pop();
     gfx_opacity_pop();
+    if (desk_on() && R.open && !R.closing) /* a way out to see and click */
+      desk_back(rtl ? x + 20 : x + w - desk_button_w("ph_back", T("Close")) - 20, y + 16, T("Close"));
   }
   gfx_opacity_pop();
 }
@@ -1663,5 +1678,7 @@ int revpanel_page_btns(void) {
 void revpanel_show_page(const Item *it) {
   revpanel_show(it, nextN > 0, 0, 0, 0, 0, 0);
   R.page = 1;
+  if (desk_on())
+    R.zone = 1; /* (the desktop page has no title buttons over the reviews) */
   timer_start(&R.in, 0.42f);
 }

@@ -42,6 +42,9 @@
 #include "core/epid.h"
 #include "core/hit.h"
 #include "core/reltime.h"
+#include "core/desktop.h"
+#include "ui/desk.h"
+#include "ui/scrollbar.h"
 
 #define EP_W 617.0f /* episode card 589 + gap */
 #define MAXBTN 9
@@ -1293,6 +1296,10 @@ static void bg_follow(void) {
 }
 static void bg_apply(void) {
   D.bgPending = 0;
+  if (desk_on() && !live_page()) { /* the desktop page is on its own ink, the still framed on it */
+    bg_set(NULL, 0, NULL);
+    return;
+  }
   if (live_page()) { /* (a channel's picture is its logo: a backdrop only when it has a wide one of its own) */
     const char *b = js_str(D.meta, "background", D.p.it.background);
     char bu[512];
@@ -1569,7 +1576,7 @@ static void enter(const void *pp) {
     D.moreUntil = app_now() + 0.7; /* the card's words come in with the page (one motion); without them the synopsis
                                       waits for the details (0.7 s at most) */
     make_btns();
-    if (!live_page() && !D.bgKeep[0] && (D.p.it.background[0] || D.p.it.poster[0])) {
+    if (!desk_on() && !live_page() && !D.bgKeep[0] && (D.p.it.background[0] || D.p.it.poster[0])) {
       char u[512], a[512];
       bg_set(sb_bg_mid(&D.p.it, u, sizeof u), 0, sb_poster_of(&D.p.it, a, sizeof a));
     }
@@ -1870,7 +1877,9 @@ static int key_in(int k) {
   paint();
   return 1;
 }
+#include "screens/detail_desk.inc"
 static void tick(float dt) {
+  dk_tick(dt);
   if (live_page()) {
     Item it;
     if (!player_open() && board_live_moved(ID(), &it)) { /* back from Channel + / -: the page of the channel left on */
@@ -2404,6 +2413,10 @@ static void live_btns(float lx, int rtl) {
   draw_btns(lx, rtl);
 }
 static void draw(void) {
+  if (desk_on() && !live_page()) {
+    dk_draw();
+    return;
+  }
   if (live_page()) {
     Item it = meta_item();
     dc_check();
@@ -2780,7 +2793,7 @@ static void draw(void) {
 }
 /* where the next screen grows out of: the focused button, or the focused face */
 static int origin(float *x, float *y) {
-  if (topNav.active)
+  if (topNav.active || (desk_on() && !live_page()))
     return 0;
   if (D.zone == Z_LIVE)
     return livepage_origin(x, y);
@@ -2812,7 +2825,8 @@ static void out(float k) {
 /* every move on the page taps: the buttons, the faces, the seasons, the episodes (the focus point does not always move)
  */
 static int key(int k) {
-  int z = D.zone, b = D.btnIdx, p = D.pIdx, se = D.seasonIdx, e = D.epIdx, r = key_in(k);
+  int z = D.zone, b = D.btnIdx, p = D.pIdx, se = D.seasonIdx, e = D.epIdx,
+      r = desk_on() && !live_page() ? dk_key(k) : key_in(k);
   if (z != D.zone || b != D.btnIdx || p != D.pIdx || se != D.seasonIdx || e != D.epIdx)
     sound_focus();
   return r;

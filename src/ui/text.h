@@ -21,7 +21,12 @@ enum {
 }; /* START/END follow the UI direction */
 
 /* Font choice for the subtitle renderer, carried through the text caches as a distinct weight. */
-enum { TEXT_ATKINSON_SEMIBOLD = 1600, TEXT_USERFONT_BASE = 2000 }; /* BASE + n: the nth font chosen from the device's */
+enum {
+  TEXT_ATKINSON_SEMIBOLD = 1600,
+  TEXT_SERIF = 1700,
+  TEXT_SERIF_BOLD = 1701,
+  TEXT_USERFONT_BASE = 2000
+}; /* BASE + n: the nth font chosen from the device's */
 /* The weight code of a font file the viewer chose (a face of a TTF, OTF or TTC at path): it is mapped, not copied, and
    what Onest has no glyph for is still Onest's. 0 when the file cannot be used: the caller draws in Onest (600). */
 int text_user_font(const char *path, int index);

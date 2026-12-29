@@ -7,6 +7,8 @@
 typedef void (*ScrollSet)(float pos, int now);
 
 void scrollbar_frame(void); /* a new frame: the pages report again */
+/* the next scrollbar's track at x (canvas), not at the canvas's edge */
+void scrollbar_place(float x);
 /* in a page's draw: the track from top to top+h at the canvas's right edge (left in RTL), for total units of content
    of which view show, at pos; label (NULL: none) beside the thumb while it moves */
 void scrollbar_add(float top, float h, float total, float view, float pos, ScrollSet set, const char *label);

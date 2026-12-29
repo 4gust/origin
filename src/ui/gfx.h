@@ -73,6 +73,12 @@ static inline void gfx_layout_to_panel(float *x, float *y, float *w, float *h) {
 }
 #endif
 
+/* the desktop style's look (core/desktop.h): greys warmed to ink and paper, corners squared, no shadows or glare */
+void gfx_set_skin(int on);
+int gfx_skin(void);
+uint32_t gfx_skin_color(uint32_t c);
+float gfx_skin_radius(float w, float h, float r);
+
 /* colours are 0xAARRGGBB */
 #define RGBA(r, g, b, a) ((uint32_t)(((a) & 255u) << 24 | ((r) & 255) << 16 | ((g) & 255) << 8 | ((b) & 255)))
 #define RGB(r, g, b) RGBA(r, g, b, 255)

@@ -37,7 +37,7 @@
    rendering never changes the coordinates again (changing them per glyph is what makes variable
    fonts slow). Sizes are set per line with FT_Set_Pixel_Sizes. */
 /* FAM_USER: the subtitle font the viewer chose from the device's. fam >= FAM_FB: the fallback file fam - FAM_FB */
-enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_ATKINSON = 2, FAM_USER = 3, FAM_FB = 4 };
+enum { FAM_LATIN = 0, FAM_ARABIC = 1, FAM_ATKINSON = 2, FAM_USER = 3, FAM_SERIF = 4, FAM_SERIF_B = 5, FAM_FB = 6 };
 enum { FID_NONE = -1, FID_TAG = -2 }; /* a run's font: no font has it (dropped); a flag drawn as a tag */
 /* bitmap: 1 = colour PNG glyphs only (drawn as a mask), -1 = FreeType could not open it; ftpx: the FT size of a
  * fallback face */
@@ -654,6 +654,12 @@ int text_init(const char *assetDir, float surfaceScale) {
   fontLen[1] = read_file(p, &fontData[1]);
   snprintf(p, sizeof p, "%s/fonts/AtkinsonHyperlegibleNext.ttf", assetDir);
   fontLen[FAM_ATKINSON] = read_file(p, &fontData[FAM_ATKINSON]);
+#ifdef SB_FONT_DIR /* the desktop style's headings (Georgia, on every Windows) */
+  snprintf(p, sizeof p, "%s/georgia.ttf", SB_FONT_DIR);
+  fontLen[FAM_SERIF] = read_file(p, &fontData[FAM_SERIF]);
+  snprintf(p, sizeof p, "%s/georgiab.ttf", SB_FONT_DIR);
+  fontLen[FAM_SERIF_B] = read_file(p, &fontData[FAM_SERIF_B]);
+#endif
   if (!(mainSet.inter = font_get(FAM_LATIN, 400)))
     return 0;
   uf = hb_unicode_funcs_get_default();
@@ -713,6 +719,12 @@ static int zp(int px) {
     return px;
   float w = px <= 24 ? 1 : (48 - px) / 24.0f;
   return (int)(px * (1 + (zoomK - 1) * w) + 0.5f);
+}
+/* the desktop style's headings are set in a serif (subtitles keep their font) */
+static int skin_weight(int px, int weight) {
+  if (!gfx_skin() || zoomHeld > 0 || weight < 600 || weight >= 1000 || px < 30)
+    return weight;
+  return px >= 36 ? TEXT_SERIF : TEXT_SERIF_BOLD;
 }
 int text_line_height(int px) {
   return line_h(zp(px));
@@ -1015,10 +1027,15 @@ static float shape_line(Shaped *out, const uint32_t *cps, int n, int px, int wei
   if (!levels)
     return 0;
   bidi_levels(cps, n, shapeRtl, levels);
-  Font *atkinson = NULL, *own = NULL; /* the subtitle font: Atkinson's, or one the viewer chose from the device's */
+  Font *atkinson = NULL, *own = NULL; /* the subtitle font: Atkinson's, or one the viewer chose from the device's (or
+                                          the desktop's serif, in Atkinson's place) */
   if (weight == TEXT_ATKINSON_SEMIBOLD) {
     weight = 600;
     atkinson = font_get(FAM_ATKINSON, weight);
+  } else if (weight == TEXT_SERIF || weight == TEXT_SERIF_BOLD) {
+    int bold = weight == TEXT_SERIF_BOLD;
+    weight = bold ? 700 : 600;
+    atkinson = font_get(bold ? FAM_SERIF_B : FAM_SERIF, weight);
   } else if (user_slot(weight) >= 0) {
     own = font_get(FAM_USER, weight); /* NULL when it cannot be made: the line is Onest's */
     weight = 600;
@@ -1060,7 +1077,7 @@ static float shape_line(Shaped *out, const uint32_t *cps, int n, int px, int wei
       for (int k = i; k < j && covered; k++)
         covered = is_ign(cps[k]) || font_has(alt, cps[k]);
       if (covered)
-        fid = own ? FAM_USER : FAM_ATKINSON;
+        fid = own ? FAM_USER : atkinson->fam;
     }
     if (fid >= FAM_FB) {
       sc = hb_unicode_script(uf, c);
@@ -1104,7 +1121,10 @@ static float shape_line(Shaped *out, const uint32_t *cps, int n, int px, int wei
       pen += shape_tag(out, cps, r->a, r->b, px, tracking, pen);
       continue;
     }
-    Font *f = r->fid >= FAM_FB ? fb_font(r->fid - FAM_FB) : r->fid == FAM_USER ? own : font_get(r->fid, weight);
+    Font *f = r->fid >= FAM_FB                      ? fb_font(r->fid - FAM_FB)
+              : r->fid == FAM_USER                  ? own
+              : atkinson && r->fid == atkinson->fam ? atkinson
+                                                    : font_get(r->fid, weight);
     if (!f)
       f = font_get(FAM_LATIN, weight);
     if (!f)
@@ -1674,7 +1694,7 @@ static const SbLine *line_at(const char *utf8, int px, int weight, float trackin
   return l;
 }
 const SbLine *text_line(const char *utf8, int px, int weight, float tracking, float maxW) {
-  return line_at(utf8, zp(px), weight, tracking, maxW);
+  return line_at(utf8, zp(px), skin_weight(px, weight), tracking, maxW);
 }
 static const SbLine *text_line_(const char *utf8, int px, int weight, float tracking, float maxW) {
   if (!utf8)
@@ -1789,7 +1809,7 @@ static float width_at(const char *utf8, int px, int weight, float tracking) {
   return w;
 }
 float text_width(const char *utf8, int px, int weight, float tracking) {
-  return width_at(utf8, zp(px), weight, tracking);
+  return width_at(utf8, zp(px), skin_weight(px, weight), tracking);
 }
 static float draw_at(const char *utf8, float x, float y, int px, int weight, uint32_t color, float tracking, float maxW,
                      int align) {
@@ -1812,7 +1832,7 @@ static float draw_at(const char *utf8, float x, float y, int px, int weight, uin
 }
 float text_draw(const char *utf8, float x, float y, int px, int weight, uint32_t color, float tracking, float maxW,
                 int align) {
-  return draw_at(utf8, x, y, zp(px), weight, color, tracking, maxW, align);
+  return draw_at(utf8, x, y, zp(px), skin_weight(px, weight), color, tracking, maxW, align);
 }
 
 /* ---- wrapping ------------------------------------------------------------------------------- */
@@ -2003,6 +2023,7 @@ static int wrap_cached(const char *utf8, float maxW, int maxLines, int px, int w
   return w->nl;
 }
 int text_wrap_count(const char *utf8, float maxW, int maxLines, int px, int weight, float tracking) {
+  weight = skin_weight(px, weight);
   px = zp(px);
   const char *lines[12];
   int ell;
@@ -2011,6 +2032,7 @@ int text_wrap_count(const char *utf8, float maxW, int maxLines, int px, int weig
   return wrap_cached(utf8, maxW, maxLines > 12 ? 12 : maxLines, px, weight, tracking, lines, &ell);
 }
 int text_wrap_page(const char *utf8, float maxW, int maxLines, int px, int weight, float tracking, size_t *next) {
+  weight = skin_weight(px, weight);
   px = zp(px);
   static char tmp[12][1024], win[TEXT_PAGE_WINDOW + 1];
   int e = 0, at = 0;
@@ -2041,6 +2063,7 @@ int text_wrap_page(const char *utf8, float maxW, int maxLines, int px, int weigh
   return nl;
 }
 int text_wrapped_ready(const char *utf8, float maxW, int maxLines, int px, int weight, float tracking) {
+  weight = skin_weight(px, weight);
   px = zp(px);
   const char *lines[12];
   int ell, ok = 1;
@@ -2055,6 +2078,7 @@ int text_wrapped_ready(const char *utf8, float maxW, int maxLines, int px, int w
 int text_draw_wrapped(const char *utf8, float x, float y, float maxW, int maxLines, int px, int weight, uint32_t color,
                       float tracking, int align, float lineHeight) {
   int zpx = zp(px);
+  weight = skin_weight(px, weight);
   if (lineHeight > 0 && zpx != px && lineHeight < line_h(zpx))
     lineHeight = line_h(zpx); /* (a larger Text size: the page's own spacing while the lines fit in it) */
   px = zpx;

@@ -696,6 +696,7 @@ void gfx_begin(uint32_t c) {
   static int noClear = -1;
   if (noClear < 0)
     noClear = getenv("SB_NOCLEAR") != NULL;
+  c = gfx_skin_color(c);
   glClearColor(((c >> 16) & 255) / 255.0f, ((c >> 8) & 255) / 255.0f, (c & 255) / 255.0f, ((c >> 24) & 255) / 255.0f);
   if (!noClear)
     glClear(GL_COLOR_BUFFER_BIT);
@@ -713,6 +714,33 @@ void gfx_end(void) {
 #if SB_VIDEO_UNDER
   video_frame_under();
 #endif
+}
+
+/* ---- the desktop style's look (a printed programme): warm ink and paper for the greys, square corners, no shadows
+   or glare ---- */
+static int skinOn;
+void gfx_set_skin(int on) {
+  skinOn = on;
+}
+int gfx_skin(void) {
+  return skinOn;
+}
+uint32_t gfx_skin_color(uint32_t c) {
+  if (!skinOn)
+    return c;
+  int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255;
+  int hi = r > g ? (r > b ? r : b) : (g > b ? g : b), lo = r < g ? (r < b ? r : b) : (g < b ? g : b);
+  if (hi - lo > 16 || !hi) /* (colours and true black keep their own) */
+    return c;
+  int v = (r + g + b) / 3;
+  return RGBA(10 + (243 - 10) * v / 255, 9 + (236 - 9) * v / 255, 7 + (222 - 7) * v / 255, c >> 24);
+}
+float gfx_skin_radius(float w, float h, float r) {
+  if (!skinOn || r <= 3)
+    return r;
+  if (w < 200 && h > 16 && fabsf(w - h) < 1 && r >= w * 0.5f - 1) /* (faces and dots stay round) */
+    return r;
+  return 3;
 }
 
 /* ---- quads ------------------------------------------------------------------------------- */
@@ -824,6 +852,7 @@ void gfx_alpha_tex_rot(GLuint tex, float x, float y, float w, float h, float deg
                        float u1, float v1) {
   if (!tex || invisible(c))
     return;
+  c = gfx_skin_color(c);
   if (P_ALPHA != curProg || tex != curTex || nvtx + 6 > MAX_VTX) {
     gfx_flush();
     curProg = P_ALPHA;
@@ -886,7 +915,7 @@ void gfx_quad_pts(const float *px, const float *py, const uint32_t *c) {
     xform(&x, &y);
     if (mirN)
       x = 2 * mirM - x;
-    Vtx t = { x, y, 0, 0, to_abgr(c[i]), 0, 0, 0, 0, 0, 0, 0, 0 };
+    Vtx t = { x, y, 0, 0, to_abgr(gfx_skin_color(c[i])), 0, 0, 0, 0, 0, 0, 0, 0 };
     v[i] = t;
   }
   Vtx *q = &vtx[nvtx];
@@ -1074,11 +1103,14 @@ static void plain(float x, float y, float w, float h, uint32_t c00, uint32_t c10
 void gfx_rect(float x, float y, float w, float h, uint32_t c) {
   if (invisible(c) || clipped_out(x, y, w, h))
     return;
+  c = gfx_skin_color(c);
   plain(x, y, w, h, c, c, c, c);
 }
 void gfx_rrect(float x, float y, float w, float h, float r, uint32_t c) {
   if (invisible(c) || clipped_out(x, y, w, h))
     return;
+  c = gfx_skin_color(c);
+  r = gfx_skin_radius(w, h, r);
   if (r <= 0) {
     plain(x, y, w, h, c, c, c, c);
     return;
@@ -1128,6 +1160,8 @@ void gfx_restore_state(void) {
 void gfx_rrect_v(float x, float y, float w, float h, float r, uint32_t t, uint32_t b) {
   if ((invisible(t) && invisible(b)) || clipped_out(x, y, w, h))
     return;
+  t = gfx_skin_color(t), b = gfx_skin_color(b);
+  r = gfx_skin_radius(w, h, r);
   if (r <= 0) {
     plain(x, y, w, h, t, t, b, b);
     return;
@@ -1138,6 +1172,8 @@ void gfx_rrect_v(float x, float y, float w, float h, float r, uint32_t t, uint32
 void gfx_rrect_h(float x, float y, float w, float h, float r, uint32_t l, uint32_t rt) {
   if ((invisible(l) && invisible(rt)) || clipped_out(x, y, w, h))
     return;
+  l = gfx_skin_color(l), rt = gfx_skin_color(rt);
+  r = gfx_skin_radius(w, h, r);
   if (r <= 0) {
     plain(x, y, w, h, l, rt, l, rt);
     return;
@@ -1148,6 +1184,8 @@ void gfx_rrect_h(float x, float y, float w, float h, float r, uint32_t l, uint32
 void gfx_ring(float x, float y, float w, float h, float r, float t, uint32_t c) {
   if (invisible(c) || clipped_out(x, y, w, h))
     return;
+  c = gfx_skin_color(c);
+  r = gfx_skin_radius(w, h, r);
   if (!nine(CK_RING, x, y, w, h, r, t, 0, c, c, c, c))
     quad(P_SHAPE, 0, x, y, w, h, r, 0, t, 1, c, c, c, c, 0, 0, 1, 1);
 }
@@ -1157,7 +1195,7 @@ void gfx_glare_at(float x, float y, float w, float h, float r, float pos, uint32
   quadPad = 0;
 } /* its glint moved along (0 the corner, 1 the far end) */
 void gfx_glare(float x, float y, float w, float h, float r, float pos, uint32_t c) {
-  if (invisible(c) || clipped_out(x, y, w, h))
+  if (skinOn || invisible(c) || clipped_out(x, y, w, h))
     return;
   batchOpaque = 0;
   quad(P_GLARE, 0, x, y, w, h, r, 0, pos, 1, c, c, c, c, 0, 0, 1, 1);
@@ -1169,7 +1207,7 @@ float gfx_opacity_now(void) {
   return curOpac;
 }
 void gfx_shadow(float x, float y, float w, float h, float r, float blur, uint32_t c) {
-  if (invisible(c) || clipped_out(x - blur, y - blur, w + 2 * blur, h + 2 * blur))
+  if (skinOn || invisible(c) || clipped_out(x - blur, y - blur, w + 2 * blur, h + 2 * blur))
     return;
   if (!nine(CK_SHADOW, x, y, w, h, r, 0, blur, c, c, c, c))
     quad(P_SHAPE, 0, x, y, w, h, r, blur, 0, blur + 1, c, c, c, c, 0, 0, 1, 1);
@@ -1571,6 +1609,7 @@ void gfx_image(GLuint tex, float x, float y, float w, float h, float r, uint32_t
       r = treg[ti].corner * w / (treg[ti].w * (su > 0.001f ? su : 1.0f));
     }
   }
+  r = gfx_skin_radius(w, h, r);
   float m = r + 2; /* a big rounded picture (a sheet's glass): the rounded program only on its rim, the plain one inside
                       (the same pixels: coverage is 1 there) */
   if (r > 0 && w > 4 * m && h > 4 * m && w * h > 120000.0f && (tint >> 24) == 255 &&
@@ -1601,6 +1640,7 @@ void gfx_alpha_tex_uv(GLuint tex, float x, float y, float w, float h, uint32_t c
                       float v1) {
   if (!tex || invisible(c) || clipped_out(x, y, w, h))
     return;
+  c = gfx_skin_color(c);
   quad(P_ALPHA, tex, x, y, w, h, 0, 0, 0, 0, c, c, c, c, u0, v0, u1, v1);
 }
 void gfx_tex_update(GLuint t, const unsigned char *px, int x, int y, int w, int h, int ch) {
@@ -1613,6 +1653,7 @@ void gfx_tex_update(GLuint t, const unsigned char *px, int x, int y, int w, int 
 void gfx_alpha_tex(GLuint tex, float x, float y, float w, float h, uint32_t c) {
   if (!tex || invisible(c) || clipped_out(x, y, w, h))
     return;
+  c = gfx_skin_color(c);
   quad(P_ALPHA, tex, x, y, w, h, 0, 0, 0, 0, c, c, c, c, 0, 0, 1, 1);
 }
 

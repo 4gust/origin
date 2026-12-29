@@ -1154,6 +1154,18 @@ static void hero_tick(const Item *it, float dt) {
   for (int i = 0; i < 3; i++)
     L.glow[i] += ((float)(t >> (16 - 8 * i) & 255) - L.glow[i]) * k;
 }
+/* a desktop's wheel: the rows (or the guide's channels) move, the focus stays */
+void livelist_wheel(float notches) {
+  if (L.pane == ON_GUIDE) {
+    LiveRow r;
+    int row, col, n = focus_row(&r, &row, &col) ? r.n : 0;
+    float to = L.gTop.to - (notches > 0 ? 1 : -1), end = (float)(n - rows_fit());
+    glide(&L.gTop, to > end ? (end < 0 ? 0 : end) : to < 0 ? 0 : to, 0);
+    return;
+  }
+  float to = L.top.to - notches * 150, end = allH - (SB_H - PAD_LOW - rowsY);
+  glide(&L.top, to > end ? (end < 0 ? 0 : end) : to < 0 ? 0 : to, 0);
+}
 void livelist_tick(float dt) {
   cats_make();
   if (L.rowsA.to == 0)
@@ -1189,7 +1201,8 @@ void livelist_tick(float dt) {
   glide(&L.chX, tot <= vw || x < 0 ? 0 : x > tot - vw ? tot - vw : x, app_motion_reduced());
   int fresh = row != L.row;
   L.row = row;
-  glide(&L.gTop, scroll_for(fresh ? 0 : L.gTop.to, col, n, rows_fit()), fresh);
+  glide(&L.gTop, app_scroll_hold() && !fresh ? L.gTop.to : scroll_for(fresh ? 0 : L.gTop.to, col, n, rows_fit()),
+        fresh);
   Tween *t[] = { &L.chX, &L.top, &L.rowsA, &L.guideK, &L.gTop, &L.heroA };
   for (size_t i = 0; i < sizeof t / sizeof *t; i++)
     tween_tick(t[i], dt);

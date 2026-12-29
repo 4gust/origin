@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include "core/anim.h"
 #include "core/stremio.h"
+#include "ui/gfx.h"
 #include "ui/gl.h"
 #include "ui/img.h"
 
@@ -33,7 +34,8 @@ float meta_draw_p(const MetaParts *p, float x, float y, uint32_t color, int alig
 /* a poster card (264x396) or a wide Continue Watching card (430x242). label: the title under the art (library rows) */
 #define CARD_W 264
 #define CARD_H 396
-#define CARD_R 14
+/* (the desktop skin's cards are square-cornered; the radius is also cut into the art, so it is asked here) */
+#define CARD_R (gfx_skin() ? 3 : 14)
 #define WIDE_W 430
 #define WIDE_H 242
 #define CARD_GAP 24

@@ -28,6 +28,8 @@
 #include "core/json.h"
 #include "core/net.h"
 #include "core/store.h"
+#include "core/desktop.h"
+#include "ui/desk.h"
 #include "core/subs.h"
 #include "core/subpick.h"
 #include "core/subretry.h"
@@ -4439,9 +4441,14 @@ static void build_btns(void) {
       if (!strcmp(P.btns[k].id, fid))
         P.bIdx = k;
   const OsdGeom og = osd_geom();
+  int named = desk_on() && !MAC_UI; /* a desktop: each button's name under it, always */
+  float slot[sizeof P.btns / sizeof *P.btns];
   for (int k = 0; k < i; k++) {
-    P.btns[k].lw = P.btns[k].lb[0] && !MAC_UI ? text_width(P.btns[k].lb, 24, 700, 0) + 22 : 0;
+    P.btns[k].lw = P.btns[k].lb[0] && !MAC_UI && !named ? text_width(P.btns[k].lb, 24, 700, 0) + 22 : 0;
     P.btns[k].w = MAC_UI ? (P.btns[k].big ? 64 : 52) : P.btns[k].big ? 94 : 78;
+    slot[k] = P.btns[k].w;
+    if (named && P.btns[k].lb[0])
+      slot[k] = fmaxf(slot[k], text_width(P.btns[k].lb, 17, 600, 0) + 4);
   }
   /* where they sit before any slides aside (76 / 92 plus a 1 px edge): the left group from the left, the right group
    * from the right */
@@ -4449,14 +4456,14 @@ static void build_btns(void) {
   for (int k = 0; k < P.nL; k++) {
     if (P.btns[k].nx)
       x += MAC_UI ? 4 : 8;
-    P.btns[k].x0 = x;
+    P.btns[k].x0 = x + (slot[k] - P.btns[k].w) / 2;
     P.btns[k].y = og.rowTop + (og.rowH - P.btns[k].w) / 2;
-    x += P.btns[k].w + (P.btns[k].big ? (MAC_UI ? 10 : 20) : 0);
+    x += slot[k] + (P.btns[k].big ? (MAC_UI ? 10 : 20) : 0);
   }
   x = og.timeR;
   for (int k = i - 1; k >= P.nL; k--) {
-    x -= P.btns[k].w;
-    P.btns[k].x0 = x;
+    x -= slot[k];
+    P.btns[k].x0 = x + (slot[k] - P.btns[k].w) / 2;
     P.btns[k].y = MAC_UI ? og.rowTop + (og.rowH - P.btns[k].w) / 2 : SB_H - 54 - 94 + 8;
     x -= MAC_UI ? 8 : 18;
   }
@@ -11011,6 +11018,8 @@ static void draw_osd(void) {
         isz = P.btns[i].big ? 38 : 28;
       float ix = x + sz / 2 - isz / 2, iy = y + sz / 2 - isz / 2;
       uint32_t ic = f && !MAC_UI ? ACC_FG : WHITE_A(255);
+      if (desk_on() && !MAC_UI && P.btns[i].lb[0])
+        text_draw(P.btns[i].lb, x + sz / 2, y + sz + 6, 17, 600, WHITE_A(f ? 255 : 190), 0, 0, ALIGN_CENTER);
       if (!strcmp(P.btns[i].id, "cc")) {
         cc_icon(ix, iy, isz, ic, f && !MAC_UI ? ACC : RGBA(30, 30, 34, 235));
         continue;
@@ -12024,6 +12033,11 @@ void player_draw(void) {
     hand_draw();
   draw_art();
   gfx_opacity_pop();
+#if SB_WINDOWED
+  /* a desktop: a Back button to see and click, over the art, the error and the controls */
+  if (desk_on() && !P.closing && (P.failed || !P.started || P.mode != 0))
+    desk_back(app_rtl() ? SB_W - 40 - desk_button_w("ph_back", T("Back")) : 40, 36, NULL);
+#endif
 }
 #if SB_PIP_APP
 void player_pip_draw(void) {

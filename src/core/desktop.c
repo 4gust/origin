@@ -17,6 +17,7 @@ int desk_on(void) {
 void desk_apply(void) {
 #if SB_WINDOWED
   int pct = atoi(store_get("uiScale", "100"));
+  gfx_set_skin(desk_on());
   if (desk_on())
     gfx_set_desktop((float)atoi(store_get("deskRes", "0")), dpi, (pct >= 50 && pct <= 150 ? pct : 100) / 100.0f);
   else

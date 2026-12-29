@@ -33,13 +33,20 @@ static void move(float p, int now) {
   S.movedAt = app_now();
   S.set(p, now);
 }
+static float placeX = -1;
+void scrollbar_place(float x) {
+  placeX = x;
+}
 void scrollbar_frame(void) {
   S.on = 0;
+  placeX = -1;
 }
 static int over(float x, float y) {
-  return S.on && y >= S.top && y < S.top + S.h && (S.rtl ? x < S.x + 24 : x >= S.x - 16);
+  return S.on && y >= S.top && y < S.top + S.h && x >= S.x - 16 && x < S.x + 24;
 }
 void scrollbar_add(float top, float h, float total, float view, float pos, ScrollSet set, const char *label) {
+  float at = placeX;
+  placeX = -1;
   if (!desk_on() || total <= view + 1 || h <= THUMB_MIN) {
     S.drag = 0;
     return;
@@ -54,7 +61,7 @@ void scrollbar_add(float top, float h, float total, float view, float pos, Scrol
   if (fabsf(S.pos - S.shownPos) > 0.5f)
     S.movedAt = app_now();
   S.shownPos = S.pos;
-  float x = S.rtl ? 6 : SB_W - 6 - TRACK_W;
+  float x = at >= 0 ? at : S.rtl ? 6 : SB_W - 6 - TRACK_W;
   float th = fmaxf(THUMB_MIN, h * view / total), ty = top + (h - th) * (S.pos / (total - view));
   float sx = x, sy = top, ex = x, ey = top + h;
   gfx_xform_point(&sx, &sy);
@@ -64,7 +71,7 @@ void scrollbar_add(float top, float h, float total, float view, float pos, Scrol
   S.h = ey - sy;
   S.thumbY = sy + (ty - top) * S.h / h;
   S.thumbH = th * S.h / h;
-  int hover = S.drag || app_ptr_over(S.rtl ? 0 : x - 16, top, 30, h);
+  int hover = S.drag || app_ptr_over(S.rtl ? x : x - 16, top, 30, h);
   float w = hover ? TRACK_W + 4 : TRACK_W, wx = S.rtl ? x : x + TRACK_W - w;
   gfx_rrect(wx, top, w, h, w / 2, WHITE_A(hover ? 34 : 18));
   gfx_rrect(wx, ty, w, th, w / 2, WHITE_A(hover ? 190 : 110));
