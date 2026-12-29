@@ -1,25 +1,15 @@
 {
-  "version": "3.3.14",
+  "version": "3.4.0",
   "items": [
     {
       "icon": "g_bolt",
-      "title": "Your addons, your order",
-      "text": "Settings > Autoplay > Addon priority sets which addon goes first. Put it on top in Advanced ranking to use it."
-    },
-    {
-      "icon": "wn_cast",
-      "title": "Your own Live TV",
-      "text": "Add an M3U link or an Xtream login in Settings > Keys. Live TV is now a channel list, with a programme guide."
-    },
-    {
-      "icon": "wn_people",
-      "title": "Kids mode",
-      "text": "Only films and series up to the age you choose, and a parent PIN to leave. Start it in Settings > Account."
+      "title": "Desktop mode",
+      "text": "A sidebar, free scrolling with a scrollbar and more on the screen. Settings > Appearance has the TV style."
     },
     {
       "icon": "wn_subs",
-      "title": "Subtitles that keep up",
-      "text": "Subtitles stored in the video recover by themselves when loading stalls. Settings > Subtitles has more fonts."
+      "title": "Intros skip by themselves",
+      "text": "Intro and recap times come from TheIntroDB, IntroDB and AniSkip. Turn it off in Settings > Playback."
     }
   ],
   "support": {

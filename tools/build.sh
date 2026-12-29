@@ -103,7 +103,13 @@ build_one() {   # one target, or one CPU type of Android
   if [ -z "$did" ] && [ -f "$KEYS" ]; then did="$(sed -n 's/^[[:space:]]*DISCORD_CLIENT_ID[[:space:]]*=//p' "$KEYS" | tail -1 | tr -d "\"' \r")"; fi
   case "$did" in *[!0-9]*) echo "the Discord client id must be digits only"; exit 1;; esac
   if [ "$(cat "$B/obj/.discord" 2>/dev/null)" != "$did" ]; then rm -f "$B/obj/core_discord.c.o"; echo "$did" > "$B/obj/.discord"; fi
-  CFLAGS="$OPT -std=c11 -D_GNU_SOURCE '-DSB_APP_ID=\"$APPID\"' ${did:+"'-DSB_DISCORD_CLIENT_ID=\"$did\"'"} -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers $TFLAGS -I$ROOT/src/platform/$PLAT -include target.h -I$ROOT/src $DEP_INC -I$TP/freetype/include -I$TP/harfbuzz/src -I$TP/fribidi/lib -I$TP/config/fribidi -I$TP/cjson -I$TP/stb -I$TP/qrcodegen -I$TP/webp -I$TP/crypto -I$TP/libass -I$B"
+  # SB_REPO=owner/name: a fork's build takes its updates and issues from its own repository (core/repo.h)
+  local repo="${SB_REPO:-}"
+  case "$repo" in ""|*/*) ;; *) echo "SB_REPO must be owner/name"; exit 1;; esac
+  case "$repo" in *[!A-Za-z0-9_./-]*) echo "SB_REPO must be owner/name"; exit 1;; esac
+  if [ "$(cat "$B/obj/.repo" 2>/dev/null)" != "$repo" ]; then
+    rm -f "$B/obj/core_update.c.o" "$B/obj/core_updlogic.c.o" "$B/obj/screens_logcard.c.o"; echo "$repo" > "$B/obj/.repo"; fi
+  CFLAGS="$OPT -std=c11 -D_GNU_SOURCE '-DSB_APP_ID=\"$APPID\"' ${did:+"'-DSB_DISCORD_CLIENT_ID=\"$did\"'"} ${repo:+"'-DSB_REPO=\"$repo\"'"} -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers $TFLAGS -I$ROOT/src/platform/$PLAT -include target.h -I$ROOT/src $DEP_INC -I$TP/freetype/include -I$TP/harfbuzz/src -I$TP/fribidi/lib -I$TP/config/fribidi -I$TP/cjson -I$TP/stb -I$TP/qrcodegen -I$TP/webp -I$TP/crypto -I$TP/libass -I$B"
   third_party
   app
 }

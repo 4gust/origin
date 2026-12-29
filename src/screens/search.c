@@ -24,6 +24,8 @@
 #include "ui/osk.h"
 #include "core/form.h"
 #include "core/gamepad.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 
 #define SKEYS SEARCH_KEYS
 #define NK SEARCH_NK
@@ -52,7 +54,15 @@ typedef struct {
 static const Grid GRID_POSTER = { SGC, 236, 354, 272, SPITCH, SROWH };
 static const Grid GRID_CHANNEL = { 3, LV_W, LV_H, LV_PX, LV_PY, LV_PY };
 static const Grid *grid(void) {
-  return liveOnly ? &GRID_CHANNEL : &GRID_POSTER;
+  if (liveOnly)
+    return &GRID_CHANNEL;
+  if (!desk_on())
+    return &GRID_POSTER;
+  static Grid g; /* the desktop style: as many posters across as fit */
+  g = GRID_POSTER;
+  int n = (int)((GRID_W + GRID_POSTER.px - GRID_POSTER.w) / GRID_POSTER.px);
+  g.cols = n > SGC ? n : SGC;
+  return &g;
 }
 static float tile_x(int i, int rtl) { /* the RTL mirror, once (tick() and draw() both place a tile by it) */
   const Grid *g = grid();
@@ -1365,6 +1375,12 @@ static void query_clear(int a, int b) {
   query_focus(a, b);
   type_key(NK + 2);
 }
+static void scroll_to(float pos, int now) {
+  if (now)
+    tween_set(&S.gridY, -pos);
+  else
+    tween_to(&S.gridY, -pos, 0.18f, EASE_OUT);
+}
 static void draw(void) {
   int rtl = app_rtl();
   float ia = ease_apply(EASE_CSS_EASE, timer_x(&S.in)), iy = 22 * (1 - ia);
@@ -1554,7 +1570,8 @@ static void draw(void) {
   gfx_offset_pop();
   gfx_offset_push(0, 0); /* the grid: no rise, it only fades in with the screen */
   float gy = ry + 10;
-  gfx_clip_push(rtl ? rx - GRID_W - 22 : rx - 22, gy - 8, GRID_W + 44, 828); /* (room for the focused poster to grow) */
+  gfx_clip_push(rtl ? rx - GRID_W - 22 : rx - 22, gy - 8, GRID_W + 44,
+                desk_on() ? SB_H - gy + 8 : 828); /* (room for the focused poster to grow) */
   float ga = S.gridIn.on ? 1 - powf(1 - timer_x(&S.gridIn), 2) : 1;
   gfx_opacity_push(ga);
   gfx_offset_push(nudge_x(&S.nudge) * (S.zone == 2), nudge_y(&S.nudge) * (S.zone == 2) + gy + 12 + S.gridY.v);
@@ -1608,6 +1625,13 @@ static void draw(void) {
   gfx_clip_pop();
   gfx_offset_pop();
   gfx_opacity_pop();
+  if (S.items.n) {
+    const Grid *g = grid();
+    int rows = (S.items.n + g->cols - 1) / g->cols, at = (int)(-S.gridY.to / g->py + 0.5f) * g->cols + 1;
+    char label[48];
+    snprintf(label, sizeof label, "%d / %d", at > S.items.n ? S.items.n : at, S.items.n);
+    scrollbar_add(gy, SB_H - gy - 16, 12 + rows * g->py + 40, SB_H - gy, -S.gridY.to, scroll_to, label);
+  }
   if (liveOnly && search_scope_none()) { /* nothing to ask: said, not an empty page */
     float ex = rtl ? rx - GRID_W : rx;
     text_draw_wrapped(search_scope_none(), ex, TOP_Y + 120, GRID_W - 80, 3, 30, 600, WHITE_A(191), 0, al, 40);

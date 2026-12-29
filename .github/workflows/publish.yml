@@ -20,6 +20,7 @@ permissions:
 jobs:
   dispatch:
     if: >-
+      github.repository == 'betterstremio/origin' &&
       github.event_name == 'release' && github.event.release.author.login == 'github-actions[bot]' &&
       !github.event.release.prerelease && !github.event.release.draft
     runs-on: ubuntu-24.04

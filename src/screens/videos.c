@@ -2,6 +2,8 @@
    as wide cards or the channels as round pictures) and a channel's page (its picture, name and videos, newest first).
    A press plays a video or opens a channel; holding it has the rest. The data: screens/vidfeed.c. */
 #include "core/hit.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 #include "core/i18n.h"
 #include "core/keys.h"
 #include "core/videos.h"
@@ -20,13 +22,17 @@
 #define GAP 28.0f
 #define TOP 124.0f
 #define CHIP_H 56.0f
-#define V_COLS 4
+static int video_cols(int tv, float narrowest) { /* the desktop style: as many as fit */
+  int n = desk_on() ? (int)((SB_W - 2 * MX + GAP) / (narrowest + GAP)) : tv;
+  return n < tv ? tv : n;
+}
+#define V_COLS video_cols(4, 440)
 #define V_W ((SB_W - 2 * MX - (V_COLS - 1) * GAP) / V_COLS)
 #define V_H (V_W * 9 / 16)
 #define T_PX 25 /* a card's title, two lines */
 #define T_LH 32.0f
 #define V_ROW (V_H + 14 + 2 * T_LH + 6 + 30 + 28)
-#define C_COLS 6 /* channels: round, six across */
+#define C_COLS video_cols(6, 260) /* channels: round, six across */
 #define C_W ((SB_W - 2 * MX - (C_COLS - 1) * GAP) / C_COLS)
 #define C_D 224.0f
 #define C_ROW (C_D + 18 + 34 + 40)
@@ -330,6 +336,13 @@ static void loading_draw(const Page *p) { /* the cards' places while the first o
     ph_picture(0, x, y, V_W, V_H, CARD_R, WHITE_A(255));
   }
 }
+static Page *scrolled; /* the page whose scrollbar is out */
+static void scroll_to(float pos, int now) {
+  if (now)
+    tween_set(&scrolled->y, pos);
+  else
+    tween_to(&scrolled->y, pos, 0.18f, EASE_OUT);
+}
 static void page_draw(Page *p) {
   const VidList *l = list(p);
   int act = !topNav.active, rtl = app_rtl();
@@ -366,6 +379,13 @@ static void page_draw(Page *p) {
   }
   gfx_offset_pop();
   gfx_clip_pop();
+  if (l->items.n && !l->loading) {
+    int c = cols(p), rows = (l->items.n + c - 1) / c, at = (int)(p->y.to / row_h(p)) * c + 1;
+    char label[48];
+    snprintf(label, sizeof label, "%d / %d", at > l->items.n ? l->items.n : at < 1 ? 1 : at, l->items.n);
+    scrolled = p;
+    scrollbar_add(top, SB_H - top - 16, grid_top(p) + rows * row_h(p) + 40, SB_H - top, p->y.to, scroll_to, label);
+  }
 }
 static int page_origin(const Page *p, float *ox, float *oy) {
   float x, y, w, h;

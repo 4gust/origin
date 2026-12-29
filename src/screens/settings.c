@@ -61,6 +61,7 @@
 #include "screens/logcard.h"
 #include "screens/confirmcard.h"
 #include "screens/welcome.h"
+#include "core/desktop.h"
 #include "ui/qr.h"
 #include "ui/support.h"
 #define SET_FOCUS RGB(0xd9, 0xd9, 0xd9)
@@ -132,8 +133,10 @@ static const Opt TVOL[] = { { "0", "Muted" }, { "10", "10%" }, { "20", "20%" }, 
                             { "40", "40%" },  { "50", "50%" }, { "60", "60%" },  { "70", "70%" },
                             { "80", "80%" },  { "90", "90%" }, { "100", "100%" } };
 #if SB_WINDOWED
-static const Opt UISC[] = { { "125", "125%" }, { "110", "110%" }, { "100", "100%" },
+static const Opt UISC[] = { { "150", "150%" }, { "125", "125%" }, { "110", "110%" }, { "100", "100%" },
                             { "90", "90%" },   { "80", "80%" },   { "70", "70%" } };
+static const Opt UISTYLE[] = { { "desktop", "Desktop" }, { "tv", "TV" } };
+static const Opt DESKRES[] = { { "0", "Automatic" }, { "1080", "1080p" }, { "1440", "1440p" }, { "2160", "4K" } };
 #else
 static const Opt UITV[] = { { "100", "100%" }, { "110", "110%" }, { "125", "125%" } }; /* a TV: Text size */
 #endif
@@ -517,8 +520,8 @@ static Setting prefBase[PB_N], prefS[PB_N], autoBase[AB_N], autoS[AB_N];
 static Setting playBase[22], playS[23]; /* (and the Trailer row) */
 static Setting subsS[16];
 static Setting audS[5];
-static Setting
-    lookS[13]; /* (7 everywhere, a TV's Title page, Cards grow, Screensaver, Text size, Screen fit, launcher row: 13) */
+static Setting lookS[16]; /* (7 everywhere, a TV's Title page, Cards grow, Screensaver, Text size, Screen fit, launcher
+                             row: 13; a desktop's Interface style, Base resolution and Interface size) */
 static Setting upcomingBase; /* Upcoming episodes' row */
 static Setting videosBase; /* the Videos tab's switch */
 static Setting tabS[8]; /* (after the six switches: what a channel opens, not on a phone, and the Live TV addon, with
@@ -547,11 +550,12 @@ static char subProviderKeys[ADDONS_MAX][SUBS_PROVIDER_KEY_SIZE], subProviderName
 static Cat cats[NCAT];
 static int ncat; /* (Keys leaves when this build carries every key) */
 
-/* the layout, in the web's pixels: the grid is centred, 1600 wide, 150 from the top */
-#define WX 160.0f /* the grid's left edge */
+/* the layout, in the web's pixels: the grid is centred, 1600 wide, 150 from the top (the desktop style's larger canvas:
+   centred, the columns down to 120 above its bottom) */
+#define WX (desk_on() ? (SB_W - 1600) / 2 : 160.0f) /* the grid's left edge */
 #define WY 150.0f
 #define CATW 500.0f /* the categories */
-#define COLH 810.0f /* both columns end 120 above the bottom */
+#define COLH (desk_on() ? SB_H - WY - 120 : 810.0f) /* both columns end 120 above the bottom */
 #define PNX (WX + 560) /* the panel */
 #define PNW 1040.0f
 #define CLX (PNX + 30) /* inside its padding */
@@ -2026,7 +2030,7 @@ static void build(void) {
   set_s(&playBase[1], "bingeWatch", "Auto-play next episode", "When an episode ends, the next one starts", OO, 2,
         "true");
   set_s(&playBase[8], "autoSkipIntro", "Skip intros by themselves",
-        "Intro and recap: the button fills up and skips. Off, press it to skip", OO, 2, "false");
+        "Intro and recap: the button fills up and skips. Off, press it to skip", OO, 2, SB_AUTOSKIP_DEFAULT);
   set_s(&playBase[9], "bufferAhead", "Buffer ahead",
         "How much of the film is loaded ahead. Longer uses up to 1 or 2 GB of memory", BUFA, 3, "0");
   set_s(&playBase[2], "aspectMode", "Picture size", "Original, fill the screen or zoom", ASPECT, 3, "fit");
@@ -2224,8 +2228,13 @@ static void build(void) {
     set_s(&lookS[nlook++], "ssDelay", "Screensaver",
           "After a while without a key, the titles of the moment fill the screen", SS_OPTS, 5, "5");
 #if SB_WINDOWED
+  set_s(&lookS[nlook++], "uiStyle", "Interface style",
+        "Desktop: a sidebar and more on the screen, for a mouse and keyboard. TV: large, for a remote", UISTYLE, 2,
+        "desktop");
+  set_s(&lookS[nlook++], "deskRes", "Base resolution",
+        "The screen the desktop style is drawn for. Automatic follows the window and display scaling", DESKRES, 4, "0");
   set_s(&lookS[nlook++], "uiScale", "Interface size", "Smaller fits more on the screen, larger is easier to read", UISC,
-        6, "100");
+        7, "100");
 #else
   if (!form_touch())
     set_s(&lookS[nlook++], "uiScale", "Text size", "Larger is easier to read from across the room", UITV, 3, "100");
@@ -2644,12 +2653,14 @@ void settings_reload_language(const char *lang) {
 void settings_ui_size_apply(int pct) {
   if (pct < 50 || pct > 150)
     pct = 100;
+  int desk = desk_on(); /* the desktop style takes the size as its canvas's scale (core/desktop.c) */
 #if SB_ADAPTIVE_LAYOUT
-  gfx_set_ui_zoom(pct < 100 ? pct / 100.0f : 1); /* the canvas again, as a window resize does */
+  gfx_set_ui_zoom(!desk && pct < 100 ? pct / 100.0f : 1); /* the canvas again, as a window resize does */
+  desk_apply();
   img_set_draw_scale(gfx_scale());
   form_safe_refresh();
 #endif
-  text_set_zoom(pct > 100 ? pct / 100.0f : 1);
+  text_set_zoom(!desk && pct > 100 ? pct / 100.0f : 1);
   text_gc();
   i18n_bump_gen(); /* the screens' own measurements (kept per language generation) are made again */
   board_invalidate(); /* Home and Library laid out again at the new size */
@@ -2701,8 +2712,8 @@ int settings_apply_pref(const char *k, const char *v) {
   }
   store_set(k, v);
   S.dirty = 1;
-  if (!strcmp(k, "uiScale"))
-    settings_ui_size_apply(atoi(v));
+  if (!strcmp(k, "uiScale") || !strcmp(k, "uiStyle") || !strcmp(k, "deskRes"))
+    settings_ui_size_apply(atoi(store_get("uiScale", "100")));
   if (!strcmp(k, "screenFit"))
     screen_fit_set(v);
   tabs_changed(k);
@@ -2924,8 +2935,8 @@ static void set_val(Setting *o, const char *v, int dir) {
     board_live_changed(); /* the Live TV tab's rows again, from the addon chosen */
   if (!strcmp(o->k, "bingeWatch"))
     store_set("enableNextVideo", v);
-  if (!strcmp(o->k, "uiScale"))
-    settings_ui_size_apply(atoi(v));
+  if (!strcmp(o->k, "uiScale") || !strcmp(o->k, "uiStyle") || !strcmp(o->k, "deskRes"))
+    settings_ui_size_apply(atoi(store_get("uiScale", "100")));
   if (!strcmp(o->k, "screenFit"))
     screen_fit_set(v);
   if (!strcmp(o->k, "accent"))
@@ -2966,7 +2977,8 @@ static int keep_ds(const Setting *o) {
          !strcmp(o->k, "autoBestMode") || !strcmp(o->k, "autoBestWait") || !strcmp(o->k, "__bestLang") ||
          !strcmp(o->k, "autoBestOrder") || !strcmp(o->k, "autoAddonOrder") || !strcmp(o->k, "prefRes") ||
          !strcmp(o->k, "prefQuality") || !strcmp(o->k, "prefStreamType") || !strcmp(o->k, "bgPreview") ||
-         !strcmp(o->k, "__tmdbKey") || !strncmp(o->k, "__tmdb", 6) ||
+         !strcmp(o->k, "__tmdbKey") || !strncmp(o->k, "__tmdb", 6) || !strcmp(o->k, "uiStyle") ||
+         !strcmp(o->k, "deskRes") ||
          (!strcmp(o->k, "homeLayout") && !strcmp(store_get("homeLayout", "cinematic"), "combined"));
 } /* (bgPreview: its warning about rate limits has to be read; the TMDB key: how to add it; the combined Home: its name
      does not say what it does) */

@@ -16,8 +16,14 @@
 #include "core/hit.h"
 #include "core/net.h"
 #include "core/tmcol.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 
-#define COLS 6
+static int cat_cols(void) { /* 6, or in the desktop style as many as fit */
+  int n = desk_on() ? (int)((SB_W - 96 - 28 + CARD_GAP) / (CARD_W + CARD_GAP)) : 6;
+  return n < 6 ? 6 : n;
+}
+#define COLS cat_cols()
 static struct {
   CatParams p;
   ItemList items;
@@ -205,7 +211,8 @@ static void logos_ahead(void) {
 }
 static void tick(float dt) {
   logos_ahead();
-  if (G.more && !G.paging && !G.loading && G.items.n - G.idx <= COLS * 3 && app_now() >= G.pageAt)
+  int nearEnd = desk_on() && (int)((-G.gridY.v + SB_H) / ROWH + 1) * COLS >= G.items.n - COLS; /* (free scroll) */
+  if (G.more && !G.paging && !G.loading && (G.items.n - G.idx <= COLS * 3 || nearEnd) && app_now() >= G.pageAt)
     page_ask();
   timer_tick(&G.ring.pop, dt);
   tween_tick(&G.gridY, dt);
@@ -251,6 +258,12 @@ static void cat_focus(int i, int b) {
   topnav_leave();
   if (was || G.idx != i)
     G.idx = i;
+}
+static void scroll_to(float pos, int now) {
+  if (now)
+    tween_set(&G.gridY, -pos);
+  else
+    tween_to(&G.gridY, -pos, 0.18f, EASE_OUT);
 }
 static void draw(void) {
   int rtl = app_rtl();
@@ -302,7 +315,7 @@ static void draw(void) {
         x = SB_W - x - CARD_W;
       unsigned long long lk = lift_key(&G, i);
       lift_begin(lk, pass, pass ? hp : 0, x, y, CARD_W, CARD_H, CARD_R);
-      card_draw(&G.items.items[i], x, y, 0, 1, abs(row - G.idx / COLS) <= 2);
+      card_draw(&G.items.items[i], x, y, 0, 1, desk_on() || abs(row - G.idx / COLS) <= 2);
       if (pass && hp > 0)
         hold_trace_draw(x, y, CARD_W, CARD_H, CARD_R, ease_apply(EASE_IN_OUT, hp));
       lift_end(lk, x, y, CARD_W, CARD_H, CARD_R);
@@ -311,5 +324,11 @@ static void draw(void) {
   gfx_offset_pop();
   gfx_opacity_pop();
   gfx_clip_pop();
+  if (G.items.n) {
+    int rows = (G.items.n + COLS - 1) / COLS, at = (int)(-G.gridY.to / ROWH + 0.5f) * COLS + 1;
+    char label[64];
+    snprintf(label, sizeof label, "%d / %d%s", at > G.items.n ? G.items.n : at, G.items.n, G.more ? "+" : "");
+    scrollbar_add(top, SB_H - top - 16, 16 + rows * ROWH + 40, SB_H - top, -G.gridY.to, scroll_to, label);
+  }
 }
 Screen catScreen = { enter, NULL, key, tick, draw, focused, open_it, NULL, origin };

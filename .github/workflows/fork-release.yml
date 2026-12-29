@@ -1,0 +1,58 @@
+# A fork's Windows release: the setup (.exe), its .sha256 and the portable zip, built on GitHub and published as
+# release vX.Y.Z (VERSION). The build updates itself from this repository (SB_REPO, core/repo.h).
+# Run it from Actions > Windows release (fork) > Run workflow, or push a tag vX.Y.Z.
+# Without a KEYS_ENV secret (the keys.env of docs/building.md), Nuvio sign-in is off; Stremio works.
+name: Windows release (fork)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+
+jobs:
+  windows:
+    if: github.repository != 'betterstremio/origin'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Version
+        run: |
+          V="$(tr -d '[:space:]' < VERSION)"
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$V" ] ||
+            { echo "::error::the tag $GITHUB_REF_NAME does not match VERSION $V"; exit 1; }
+          echo "V=$V" >> "$GITHUB_ENV"
+      - name: Tools
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends mingw-w64 nasm nsis p7zip-full cmake ninja-build unzip python3-pil
+      - name: App keys
+        env:
+          KEYS_ENV: ${{ secrets.KEYS_ENV }}
+        run: |
+          [ -z "$KEYS_ENV" ] || export RELEASE=true
+          bash tools/ci/keys.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/wbuild/deps
+            ~/wbuild/src
+          key: wbuild-${{ runner.os }}-${{ hashFiles('tools/native-versions.sh', 'tools/windows/build-deps.sh') }}
+      - name: Libraries (SDL2, curl, ANGLE, libmpv, Vulkan loader)
+        run: bash tools/windows/build-deps.sh
+      - name: P2P engine
+        run: bash tools/build-engine.sh windows
+      - name: Setup and portable zip
+        run: SB_REPO="$GITHUB_REPOSITORY" BUILD_ROOT="$RUNNER_TEMP/obuild" OUT="$PWD/dist" bash packaging/windows/pack.sh --clean
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          notes=(--generate-notes)
+          [ ! -f "docs/releases/$V.md" ] || notes=(--notes-file "docs/releases/$V.md")
+          gh release create "v$V" dist/*_windows_setup.exe dist/*_windows_setup.exe.sha256 dist/*_windows_portable.zip \
+            --target "$GITHUB_SHA" --title "Origin $V" "${notes[@]}"

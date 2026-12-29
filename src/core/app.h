@@ -245,6 +245,13 @@ void app_pointer_wheel(float dx, float dy);
 void app_pointer_wheel_at(float dx, float dy, float x, float y, int shift);
 void app_pointer_leave(void);
 #endif
+#if SB_WINDOWED
+int app_sidebar_on(void); /* the desktop style's sidebar is out beside the page (core/desktop.h) */
+void app_sidebar_sync(void); /* the content's viewport for it, before a page lays out */
+void app_scroll_key(int page, int end); /* PageUp / PageDown / Home / End on the page's scrollbar */
+#else
+static inline void app_sidebar_sync(void) {}
+#endif
 void app_pointer_rest(void);
 void app_pointer_system(int show); /* the TV showed / hid its cursor */
 /* what the pointer is over, for a desktop window's cursor: 0 nothing to click, 1 something to click, 2 a text field */
@@ -274,6 +281,9 @@ void app_quit(void);
 int app_quitting(void);
 
 /* the page colour */
+#ifndef SB_AUTOSKIP_DEFAULT
+#define SB_AUTOSKIP_DEFAULT "false" /* "Skip intros by themselves" (target.h) */
+#endif
 #define PAGE RGB(18, 18, 20)
 #define UPD_DOT RGB(0xf2, 0xf2, 0xf2) /* an update waiting: a plain white dot, never a title's colour */
 #endif

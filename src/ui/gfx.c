@@ -265,6 +265,63 @@ void gfx_set_ui_zoom(float z) {
   if (lastW > 0)
     gfx_resize(lastW, lastH);
 }
+/* Desktop style: the canvas follows a base resolution (lines) instead of the TV's, and the pages leave a strip free at
+   one side for the sidebar (a narrower viewport, so everything drawn and pointed at moves with it) */
+static float deskBase = -1, deskDpi = 1, deskPct = 1;
+static float insL, insR, fullLayoutW = 1920.0f;
+static int fullVpX, fullVpW, insOn;
+void gfx_set_desktop(float baseLines, float dpiScale, float pct) {
+  if (!(dpiScale >= 0.5f && dpiScale <= 4))
+    dpiScale = 1;
+  if (baseLines == deskBase && dpiScale == deskDpi && pct == deskPct)
+    return;
+  deskBase = baseLines;
+  deskDpi = dpiScale;
+  deskPct = pct;
+  if (lastW > 0)
+    gfx_resize(lastW, lastH);
+}
+void gfx_set_inset(float left, float right) {
+  if (left == insL && right == insR)
+    return;
+  insL = left;
+  insR = right;
+  if (lastW > 0) {
+    gfx_flush();
+    gfx_resize(lastW, lastH);
+  }
+}
+float gfx_inset_left(void) {
+  return insOn ? insL : 0;
+}
+float gfx_inset_right(void) {
+  return insOn ? insR : 0;
+}
+float gfx_full_w(void) {
+  return fullLayoutW;
+}
+static void apply_clip(void);
+static float chromeW;
+static int chromeVpX, chromeVpW;
+void gfx_chrome_begin(void) {
+  gfx_flush();
+  chromeW = gfx_layout_w;
+  chromeVpX = vpX;
+  chromeVpW = vpW;
+  gfx_layout_w = fullLayoutW;
+  vpX = fullVpX;
+  vpW = surfW = fullVpW;
+  glViewport(vpX, vpY, vpW, vpH);
+  apply_clip();
+}
+void gfx_chrome_end(void) {
+  gfx_flush();
+  gfx_layout_w = chromeW;
+  vpX = chromeVpX;
+  vpW = surfW = chromeVpW;
+  glViewport(vpX, vpY, vpW, vpH);
+  apply_clip();
+}
 #endif
 void gfx_resize(int w, int h) {
   if (w <= 0 || h <= 0)
@@ -285,8 +342,14 @@ void gfx_resize(int w, int h) {
     gfx_layout_h = h * k;
   } else {
     SbLayout layout = layout_for_surface(w, h);
-    gfx_layout_w = layout.w / uiZoom;
-    gfx_layout_h = layout.h / uiZoom;
+    float z = uiZoom;
+    if (deskBase >= 0) { /* never above 1: the pages are designed for 1920x1080 at least; automatic stays denser than
+                            the TV's even at a high display scaling */
+      z = deskBase > 0 ? 1080.0f / deskBase * deskPct : fminf(0.68f * deskDpi / layout.scale, 0.85f) * deskPct;
+      z = z < 0.5f ? 0.5f : z > 1 ? 1 : z;
+    }
+    gfx_layout_w = layout.w / z;
+    gfx_layout_h = layout.h / z;
   }
 #else
   if (h > 0 && (long)w * 9 > (long)h * 16)
@@ -316,7 +379,22 @@ void gfx_resize(int w, int h) {
   surfW = vw;
   surfH = vh;
   scl = (float)vw / SB_W;
+#if SB_ADAPTIVE_LAYOUT
+  fullLayoutW = gfx_layout_w;
+  fullVpX = vpX;
+  fullVpW = vw;
+  insOn = 0;
+  int il = (int)(insL * scl + 0.5f), ir = (int)(insR * scl + 0.5f);
+  if (touchDp <= 0 && filmW <= 0 && il + ir > 0 && il + ir < vw / 2) {
+    insOn = 1;
+    vpX += il;
+    vpW = surfW = vw - il - ir;
+    gfx_layout_w = vpW / scl;
+  }
+  glViewport(vpX, vpY, vpW, vpH);
+#else
   glViewport(vpX, vpY, vw, vh);
+#endif
 }
 #if SB_WEBOS
 /* On the LG G1 (#112), a smaller surface report resized the whole drawing. #125 fixed that in 3.1.0. The later shrink

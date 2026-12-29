@@ -44,6 +44,7 @@
   1 /* the P2P window in the data folder as 16 MB segment files (no hole punching here, no RAM-backed /tmp) */
 #define SB_REMOTE_GUIDE 0 /* the first-start tour leaves out the remote's keys (user, 2026-11-10) */
 #define SB_BEST_ON_BY_DEFAULT 1 /* autoplay: no first-start guide here to switch it on, so on until switched off */
+#define SB_AUTOSKIP_DEFAULT "true" /* intros and recaps skip by themselves until switched off */
 #define SB_PHONE_TYPE 0 /* no "Type on your phone" code in Search: a keyboard types (user, 2026-11-11) */
 #define SB_TEXT_EDIT 1 /* a keyboard edits a typed line: caret, selection, clipboard (plat_edit_key) */
 #define SB_KEYS_NEED_GAMEPAD 1 /* the drawn keys (Search, a profile or collection name, the language filter) only while a

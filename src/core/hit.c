@@ -44,8 +44,8 @@ static Hit *add(float x, float y, float w, float h, HitFn focus, HitFn act, int 
       if (x1 <= x0 || y1 <= y0)
         return NULL;
     }
-    if (x0 < -E || y0 < -E || x1 > SB_W + E || y1 > SB_H + E)
-      peek = 1;
+    if (!nav && (x0 < -E || y0 < -E || x1 > SB_W + E || y1 > SB_H + E))
+      peek = 1; /* (the desktop style's sidebar is beside the content's viewport, and whole) */
   }
 #endif
   if (!shield && form_touch()) {

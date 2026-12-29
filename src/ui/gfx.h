@@ -17,7 +17,34 @@ void gfx_film_layout(
     float designW); /* phones, a film: a canvas that wide (0: the 16:9 design, widened to the surface) */
 float gfx_touch_dp(void); /* the density in use, 0 when the canvas is the 16:9 design */
 void gfx_set_ui_zoom(float z); /* a desktop's Interface size: 1 as designed, 0.7 = everything 70 % as large */
+/* Desktop style (core/desktop.h): baseLines the canvas height the interface is laid out for (0: by the window's size
+   and the display's DPI; -1: the TV's, with gfx_set_ui_zoom), pct the Interface size as a factor */
+void gfx_set_desktop(float baseLines, float dpiScale, float pct);
+/* layout units left free at each side for the sidebar; chrome_begin..end draws over the whole window again */
+void gfx_set_inset(float left, float right);
+float gfx_inset_left(void);
+float gfx_inset_right(void);
+float gfx_full_w(void);
+void gfx_chrome_begin(void);
+void gfx_chrome_end(void);
 #else
+static inline void gfx_set_desktop(float baseLines, float dpiScale, float pct) {
+  (void)baseLines, (void)dpiScale, (void)pct;
+}
+static inline void gfx_set_inset(float left, float right) {
+  (void)left, (void)right;
+}
+static inline float gfx_inset_left(void) {
+  return 0;
+}
+static inline float gfx_inset_right(void) {
+  return 0;
+}
+static inline float gfx_full_w(void) {
+  return 1920.0f;
+}
+static inline void gfx_chrome_begin(void) {}
+static inline void gfx_chrome_end(void) {}
 static inline void gfx_set_ui_zoom(float z) {
   (void)z;
 }

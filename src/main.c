@@ -279,6 +279,7 @@ static void on_crash(int sig, siginfo_t *si, void *uc) {
 #include "core/partyapp.h"
 #include "core/downloads.h"
 #include "core/bgtrailer.h"
+#include "core/desktop.h"
 #include "core/pace.h"
 #include "core/framestep.h"
 #include "core/stress.h"
@@ -747,6 +748,21 @@ static void desktop_rate(SDL_Window *win) {
   desktop_apply();
   fprintf(stderr, "[pace] monitor %d Hz: the app at %d frames a second, %d when idle\n", hz, hz / dK, hz / idle_k());
 }
+static void desk_display(SDL_Window *win) { /* the display's scaling, for the desktop style's canvas */
+  float dpi = 0, k = 1;
+#ifdef _WIN32
+  if (!SDL_GetDisplayDPI(SDL_GetWindowDisplayIndex(win), &dpi, NULL, NULL) && dpi > 0)
+    k = dpi / 96.0f;
+#else
+  int ww, wh, pw, ph;
+  SDL_GetWindowSize(win, &ww, &wh);
+  GL_SIZE(win, &pw, &ph);
+  if (ww > 0)
+    k = (float)pw / ww;
+  (void)dpi;
+#endif
+  desk_set_dpi(k);
+}
 static Uint32 ptrMovedAt;
 static int curHid; /* the cursor hidden over a film that has the mouse still */
 /* Escape in a fullscreen that began over a film (a double click, F11, the button) goes back to the window, as in a
@@ -909,6 +925,8 @@ int main(int argc, char **argv) {
 #endif
   { /* Interface size (a desktop) or Text size (a TV), before the first layout; a phone follows the system's */
     int ui = form_touch() ? 100 : atoi(store_get("uiScale", "100"));
+    if (desk_on())
+      ui = 100; /* (the desktop style scales its whole canvas: core/desktop.c) */
 #if SB_WINDOWED
     gfx_set_ui_zoom(ui < 100 ? ui / 100.0f : 1);
 #endif
@@ -979,6 +997,7 @@ int main(int argc, char **argv) {
 #endif
   plat_post_window(win);
 #if SB_WINDOWED
+  desk_display(win);
   liveWin = win;
   plat_live_draw(live_frame);
   if (plat_text_input())
@@ -1263,6 +1282,22 @@ int main(int argc, char **argv) {
             continue;
         }
 #endif
+#if SB_WINDOWED
+        if (desk_on() && !(e.key.keysym.mod & (KMOD_CTRL | KMOD_ALT | KMOD_GUI))) {
+          SDL_Keycode ks = e.key.keysym.sym;
+          int page = ks == SDLK_PAGEUP     ? -1
+                     : ks == SDLK_PAGEDOWN ? 1
+                                           : 0,
+              end = ks == SDLK_HOME  ? -1
+                    : ks == SDLK_END ? 1
+                                     : 0;
+          if ((page || end) && !app_overlay && !player_open()) {
+            if (e.type == SDL_KEYDOWN)
+              app_scroll_key(page, end);
+            continue;
+          }
+        }
+#endif
         int k = plat_map_key(&e.key);
 #if !SB_WINDOWED
         if (k == K_BACK && e.key.keysym.sym == SDLK_ESCAPE && e.type == SDL_KEYDOWN && SCR == SCR_LOGIN)
@@ -1441,6 +1476,23 @@ int main(int argc, char **argv) {
         }
 #endif
         int shift = (SDL_GetModState() & KMOD_SHIFT) != 0;
+        SDL_Keymod km = SDL_GetModState();
+#if SB_MAC_UI
+        int zmod = km & KMOD_GUI;
+#else
+        int zmod = km & KMOD_CTRL;
+#endif
+        if (zmod && !(km & KMOD_ALT) && !player_open()) {
+          static float zacc; /* Ctrl+wheel: Interface size, as a browser zooms (a touchpad's parts add up) */
+          if ((wy > 0) != (zacc > 0))
+            zacc = 0;
+          zacc += wy;
+          if (fabsf(zacc) >= 0.999f) {
+            settings_ui_size_step(zacc > 0 ? 1 : -1);
+            zacc = 0;
+          }
+          continue;
+        }
         if (shift && !wx) {
           wx = -wy;
           wy = 0;
@@ -1509,7 +1561,7 @@ int main(int argc, char **argv) {
       }
 #if SB_WINDOWED
       else if (e.type == SDL_WINDOWEVENT && e.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)
-        desktop_rate(win);
+        desktop_rate(win), desk_display(win);
 #endif
     }
     if (!app_away())

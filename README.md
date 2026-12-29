@@ -155,6 +155,16 @@ A first Samsung build, not yet run on a Samsung TV. You install it with Apps2Sam
 
 **Updates:** Settings > About shows a new version when there is one. On Android, Windows and Mac the app downloads it and checks its SHA-256 before installing; on LG it has the Homebrew Channel do that. On Windows and on a Mac it closes, installs the new version and opens again. The portable Windows copy opens the release page instead: get the new portable zip there. On a Mac, Origin replaces itself where it is, so it must sit in a folder you can write to, such as Applications; the download does not go through the browser, so there is nothing to run again from step 2. If Origin runs from the DMG or from a folder it cannot change, it opens the new DMG in your browser instead and says why: drag Origin to Applications as the first time. On an iPhone or iPad, an app cannot install itself: Origin hands the new IPA to AltStore or SideStore if one of them is installed, and opens it in your browser if not. On an Apple TV, Origin only says a new version is out: install the new IPA the way you installed the old one.
 
+## Desktop style (Windows and Mac)
+A PC opens in the desktop style: the tabs in a sidebar, a denser layout and no remote-style focus until you use the arrow keys.
+
+- Settings > Appearance: **Interface style** (Desktop or TV), **Base resolution** (Automatic, which follows the window and display scaling, 1080p, 1440p or 4K) and **Interface size** (70 to 150%).
+- The wheel scrolls every page freely. The scrollbar at the side drags and says where you are; each row shows which of its titles are in view.
+- Ctrl+wheel or Ctrl + / - / 0 zooms, PageUp, PageDown, Home and End scroll, Ctrl+F searches, F11 is fullscreen.
+- Intros and recaps skip by themselves on Windows (times from TheIntroDB, IntroDB and AniSkip; Settings > Playback).
+
+A fork releases its own Windows build from **Actions > Windows release (fork)**, or by pushing a `vX.Y.Z` tag that matches `VERSION`. That build takes its updates from the fork.
+
 ## Coming from 2.x or from Stremio Origin
 From 3.0.0 the app id is `io.github.betterstremio.origin`. Origin and Stremio Origin no longer replace each other, so both can be installed on one TV.
 

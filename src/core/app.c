@@ -51,6 +51,8 @@
 #include "core/touch.h"
 #include "screens/phone.h"
 #include "core/video.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 #include "core/clockfmt.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -1055,7 +1057,12 @@ static void topnav_nudge(void) {
 /* the pill leaves on the key press; the screen follows once the remote rests (150 ms): building a screen in
    the same moment starves the slide, and passing through a tab on the way to another one no longer builds it */
 static int topnav_key(int k) {
-  if (update_pill_key(k, topNav.idx == NAV_SEARCH)) {
+#if SB_WINDOWED
+  if (app_sidebar_on()) { /* a column: Up and Down walk it, Right goes into the page */
+    k = k == K_UP ? K_LEFT : k == K_DOWN ? K_RIGHT : k == K_RIGHT ? K_DOWN : k == K_LEFT ? K_UP : k;
+  } else
+#endif
+      if (update_pill_key(k, topNav.idx == NAV_SEARCH)) {
     topnav_paint();
     return 1;
   } /* a notice out beside the picture: Left from Search lands on it */
@@ -1189,7 +1196,150 @@ static void caret_draw(float x, float cy, uint32_t c) {
   uint32_t cc[4] = { c, c, c, c };
   gfx_quad_pts(px, py, cc);
 } /* a small down caret beside the picture */
+#if SB_WINDOWED
+/* ---- the desktop style's sidebar: the profile, the tabs down the side, Settings and fullscreen at the bottom, in the
+   strip the content's viewport leaves free (gfx_set_inset) ---- */
+#define SIDE_ROW 64.0f
+#define SIDE_TOP 128.0f
+static void fs_act(int a, int b);
+static int sidePageUnder; /* the page drawn under the player keeps its sidebar while the film fades over it */
+int app_sidebar_on(void) {
+  if (!desk_on() || welcome_is_open() || profiles_is_open() || kids_active() || (player_open() && !sidePageUnder))
+    return 0;
+  return SCR == SCR_HOME || SCR == SCR_DISC || SCR == SCR_LIB || SCR == SCR_SEARCH || SCR == SCR_CAT ||
+         SCR == SCR_COL || SCR == SCR_VIDS || SCR == SCR_CHAN;
+}
+void app_sidebar_sync(void) {
+  float w = app_sidebar_on() ? desk_sidebar_w() : 0;
+  gfx_set_inset(app_rtl() ? 0 : w, app_rtl() ? w : 0);
+}
+static void side_act(int i, int b) {
+  if (i != NAV_SET) {
+    chip_act(i, b);
+    topnav_leave(); /* (a click: no keyboard ring left on the row) */
+    return;
+  }
+  if (app_overlay) {
+    app_overlay->key(K_BACK);
+    app_overlay = NULL;
+  }
+  if (b)
+    app_open_settings();
+  else
+    profpanel_open();
+}
+static void side_none(int i, int b) {
+  (void)i;
+  (void)b;
+}
+static const char *side_icon(int i) {
+  static const char *const I[NAV_LIB + 1] = { "nav_search", "ph_home",   "side_tv",   "side_film", "side_star",
+                                              "side_grid",  "side_live", "ph_videos", "ph_lib" };
+  return I[i];
+}
+/* one row at full-canvas (x, y): its highlight, icon and words; hit in the content's coordinates */
+static void side_row(float x, float y, float w, int wide, const char *icon, const char *label, int cur, int focus,
+                     int id, int b) {
+  float hx = x - gfx_inset_left(), rw = w - 24, rx = x + 12;
+  int over = app_ptr_over(hx + 12, y, rw, SIDE_ROW);
+  if (cur || over)
+    gfx_rrect(rx, y, rw, SIDE_ROW, 14, WHITE_A(cur ? 30 : 16));
+  if (cur)
+    gfx_rrect(app_rtl() ? x + w - 6 : x, y + 16, 6, SIDE_ROW - 32, 3, ACC | 0xff000000u);
+  if (focus) {
+    gfx_ring(rx, y, rw, SIDE_ROW, 14, 3, WHITE_A(235));
+    a11y_focus(label);
+  }
+  uint32_t col = WHITE_A(cur || over || focus ? 255 : 180);
+  float ix = wide ? (app_rtl() ? rx + rw - 20 - 30 : rx + 20) : x + (w - 30) / 2;
+  icon_draw(icon, ix, y + (SIDE_ROW - 30) / 2, 30, col);
+  if (wide)
+    text_draw(label, app_rtl() ? ix - 20 : ix + 30 + 20, y + (SIDE_ROW - text_line_height(26)) / 2.0f, 26,
+              cur ? 700 : 500, col, 0, rw - 90, app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT);
+  else if (over) { /* narrow: the name beside the icon while pointed at */
+    float tw = text_width(label, 24, 600, 0) + 28, tx = app_rtl() ? x - tw - 8 : x + w + 8;
+    gfx_rrect(tx, y + 10, tw, SIDE_ROW - 20, 10, RGB(0x30, 0x30, 0x34));
+    text_draw(label, tx + 14, y + (SIDE_ROW - text_line_height(24)) / 2.0f, 24, 600, WHITE_A(255), 0, 0, ALIGN_LEFT);
+  }
+  hit_add_nav(hx + 12, y, rw, SIDE_ROW, side_none, side_act, id, b);
+}
+static void side_header(void) { /* the page's name over a board, where the top bar was */
+  if (SCR != SCR_HOME && SCR != SCR_DISC)
+    return;
+  int c = tab_now();
+  if (c < NAV_HOME || c > NAV_LIB)
+    return;
+  float x = app_rtl() ? SB_W - 48 : 48;
+  text_draw(chipLabel(c), x, 44, 40, 800, WHITE_A(255), -0.5f, 0, app_rtl() ? ALIGN_RIGHT : ALIGN_LEFT);
+}
+static void sidebar_draw(void) {
+  liveVis = comesGoes();
+  side_header();
+  float w = desk_sidebar_w(), full = gfx_full_w();
+  int wide = w > 150, rtl = app_rtl();
+  float x = rtl ? full - w : 0;
+  int focus = topNav.active && !profpanel_is_open() ? topNav.idx : -1;
+  /* the hit rectangles below are in the content's coordinates, whose origin is the viewport's left edge */
+  topNav.chipX[NAV_SET] = PIC_X;
+  topNav.chipW[NAV_SET] = PIC_D;
+  for (int i = 0; i <= NAV_LIB; i++) {
+    topNav.chipX[i] = x - gfx_inset_left() + 12;
+    topNav.chipW[i] = w - 24;
+  }
+  topNav.laidOut = 1;
+  gfx_chrome_begin();
+  gfx_rect(x, 0, w, SB_H, RGB(0x0c, 0x0c, 0x0e));
+  gfx_rect(rtl ? x : x + w - 1, 0, 1, SB_H, WHITE_A(20));
+  /* the profile */
+  float px = wide ? (rtl ? x + w - 24 - PIC_D : x + 24) : x + (w - PIC_D) / 2, py = 36;
+  if (profpanel_k() < 0.001f)
+    app_profile_pic(px, py, PIC_D, 8);
+  if (update_avail()) {
+    gfx_circle(px + PIC_D - 2, py + 2, 7, RGB(0x0c, 0x0c, 0x0e));
+    gfx_circle(px + PIC_D - 2, py + 2, 5, UPD_DOT);
+  }
+  if (app_ptr_over(px - gfx_inset_left(), py, PIC_D, PIC_D))
+    gfx_ring(px - 4, py - 4, PIC_D + 8, PIC_D + 8, 12, 2, WHITE_A(204));
+  if (wide)
+    text_draw("Origin", rtl ? px - 16 : px + PIC_D + 16, py + (PIC_D - text_line_height(30)) / 2.0f, 30, 800,
+              WHITE_A(235), 0, w - PIC_D - 60, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+  hit_add_nav(px - gfx_inset_left(), py, PIC_D, PIC_D, side_none, side_act, NAV_SET, 0);
+  float y = SIDE_TOP;
+  for (int i = 0; i <= NAV_LIB; i++) {
+    if (!chipOn(i))
+      continue;
+    side_row(x, y, w, wide, side_icon(i), i == NAV_SEARCH ? T("Search") : chipLabel(i), chipCur(i), focus == i, i, 0);
+    y += SIDE_ROW + 4;
+  }
+  float by = SB_H - 2 * (SIDE_ROW + 4) - 16;
+  if (by < y + 8)
+    by = y + 8;
+  side_row(x, by, w, wide, "nav_set", T("Settings"), 0, focus == NAV_SET, NAV_SET, 1);
+  by += SIDE_ROW + 4;
+  int full_on = plat_fullscreen_on();
+  float fx = wide ? x : x + (w - 104) / 2;
+  int fover = app_ptr_over(x + 12 - gfx_inset_left(), by, w - 24, SIDE_ROW);
+  if (fover)
+    gfx_rrect(x + 12, by, w - 24, SIDE_ROW, 14, WHITE_A(16));
+  icon_draw(full_on ? "nav_unfull" : "nav_full", wide ? (rtl ? x + w - 62 : x + 32) : fx + 37, by + 17, 30,
+            WHITE_A(fover ? 255 : 180));
+  if (wide)
+    text_draw(T("Fullscreen"), rtl ? x + w - 82 : x + 82, by + (SIDE_ROW - text_line_height(26)) / 2.0f, 26, 500,
+              WHITE_A(fover ? 255 : 180), 0, w - 100, rtl ? ALIGN_RIGHT : ALIGN_LEFT);
+  hit_add_nav(x + 12 - gfx_inset_left(), by, w - 24, SIDE_ROW, side_none, fs_act, 0, 0);
+  if (app_overlay) /* (a sheet over the page: the side dims with it) */
+    gfx_rect(x, 0, w, SB_H, BLACK_A(130));
+  gfx_chrome_end();
+}
+#endif
 void topnav_draw(void) {
+#if SB_WINDOWED
+  if (desk_on()) {
+    if (app_sidebar_on())
+      sidebar_draw();
+    return;
+  }
+#endif
   if (liveVis != comesGoes() || topNav.noticeW != update_pill_w())
     topNav.laidOut = 0; /* Live TV's or Videos' addon came or went, or the update notice */
   if (!topNav.laidOut)
@@ -1771,6 +1921,7 @@ void app_go(Scr s, const void *params, int noStack) {
   navf.kind = NAV_NONE;
   if (gone)
     topNav.idx = NAV_HOME; /* (the caller lit the tab it asked for) */
+  app_sidebar_sync();
   if (screens[s] && screens[s]->enter)
     screens[s]->enter(params);
   text_gc();
@@ -2228,7 +2379,8 @@ static void ptr_frame(void) {
   ptr_settle(now);
   const Hit *d = hit_at(PTR.x, PTR.y);
 #if SB_PRECISE_POINTER_NAV
-  if (d && (d->nav || (SCR == SCR_HOME && !app_overlay && d->act && d->focus)))
+  if (d && (d->nav || ((SCR == SCR_HOME || (desk_on() && (SCR == SCR_DISC || SCR == SCR_COL))) && !app_overlay &&
+                       d->act && d->focus)))
     return;
 #else
   if (topNav.active && !(d && d->nav))
@@ -2303,6 +2455,11 @@ float app_fs_button(float right, float cy) {
   return 0;
 #endif
 }
+void app_scroll_key(int page, int end) {
+  idle_touch();
+  if (scrollbar_key(page, end))
+    PTR.hold = 1;
+}
 void app_pointer_move(float x, float y) {
   if (kids_active())
     return;
@@ -2314,6 +2471,11 @@ void app_pointer_move(float x, float y) {
     return;
   PTR.x = x;
   PTR.y = y;
+  if (scrollbar_dragging()) {
+    lastIn = NOW;
+    scrollbar_drag(y);
+    return;
+  }
   if (ptr_tremor(NOW))
     return;
   ptr_show();
@@ -2357,6 +2519,12 @@ void app_pointer_button(int down, float x, float y) {
       player_ptr(1, x, y);
       return;
     }
+    if (!app_overlay && scrollbar_press(x, y)) {
+      PTR.down = 5;
+      PTR.hold = 1;
+      topnav_leave();
+      return;
+    }
     const Hit *d = hit_at(x, y);
     if (!d)
       return;
@@ -2397,6 +2565,10 @@ void app_pointer_button(int down, float x, float y) {
     key_core(K_OK, 0, 0);
     return;
   }
+  if (dn == 5) {
+    scrollbar_release();
+    return;
+  }
   if (dn == 4)
     return;
   const Hit *d = hit_at(x, y);
@@ -2432,7 +2604,12 @@ static void content_wheel(float dx, float dy, float x, float y, int shift) {
   float delta = PTR.wheelAxis == WHEEL_HORIZONTAL ? dx : dy;
   if (!delta)
     return;
-  if (SCR == SCR_HOME && !app_overlay) {
+  if (PTR.wheelAxis == WHEEL_VERTICAL && !app_overlay && scrollbar_wheel(delta)) {
+    PTR.hold = 1; /* the page holds where the wheel left it */
+    topnav_leave();
+    return;
+  }
+  if ((SCR == SCR_HOME || (desk_on() && (SCR == SCR_DISC || SCR == SCR_COL))) && !app_overlay) {
     if (PTR.wheelAxis == WHEEL_HORIZONTAL)
       board_home_wheel(PTR.wheelRow, app_rtl() ? -delta : delta, 0);
     else
@@ -3081,6 +3258,7 @@ static void tick_regular_input_and_page(float dt) {
 }
 void app_tick(float dt) {
   DT = dt;
+  app_sidebar_sync();
   NOW = SDL_GetTicks() / 1000.0;
   FRAME++;
   /* Kids mode has its own browser, but the services below (stream choice, sync, recommendations, previews, the player)
@@ -3321,7 +3499,8 @@ void app_draw_under(void) {
     ambient_draw();
   if (screens[SCR] && screens[SCR]->draw)
     screens[SCR]->draw();
-  topnav_draw();
+  if (!desk_on()) /* (the sidebar lies outside the page's picture) */
+    topnav_draw();
   sx_ghost(0);
   hit_trim(hn);
   occOn = occWas;
@@ -3344,6 +3523,8 @@ void app_draw(void) {
   touch_begin_frame();
   sx_frame_begin();
   sx_layer(0);
+  scrollbar_frame();
+  app_sidebar_sync();
   if (kids_active()) {
     if (player_open())
       player_draw();
@@ -3358,8 +3539,17 @@ void app_draw(void) {
     return;
   } /* (over a paused film: the screensaver alone) */
   if (player_open()) {
-    if (player_page_under())
+    if (player_page_under()) {
+#if SB_WINDOWED
+      sidePageUnder = 1;
+      app_sidebar_sync();
+#endif
       page_draw();
+#if SB_WINDOWED
+      sidePageUnder = 0;
+      app_sidebar_sync();
+#endif
+    }
     sx_layer(1);
     player_draw();
     sx_layer(0);
@@ -3369,11 +3559,15 @@ void app_draw(void) {
     return;
   }
   if (saver_covers()) {
+    gfx_chrome_begin();
     saver_draw();
+    gfx_chrome_end();
     return;
   } /* nothing under it is seen: not drawn */
   page_draw();
   sx_flush(); /* a logo or poster on its way from the last page */
   toast_draw();
+  gfx_chrome_begin();
   saver_draw();
+  gfx_chrome_end();
 }

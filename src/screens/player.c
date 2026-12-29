@@ -4795,8 +4795,9 @@ static void check_prompt(void) {
     P.prompt.b[0].main = 0;
     P.prompt.nbtn = 1;
     /* with "Skip intros by themselves" on, the pill fills up and skips by itself when full (about 6 s, less when the
-     * part ends sooner); OK skips now, a pause stops it. Off (the default, #9): it skips only when pressed */
-    if (!paused() && !strcmp(store_get("autoSkipIntro", "false"), "true")) {
+     * part ends sooner); OK skips now, a pause stops it. Off (the default except on Windows, #9): it skips only when
+     * pressed */
+    if (!paused() && !strcmp(store_get("autoSkipIntro", SB_AUTOSKIP_DEFAULT), "true")) {
       double e = want == 1 ? P.intro.e : P.recap.e, dd = e - t - 1;
       P.prompt.autoN = 1;
       P.prompt.t0 = now_();

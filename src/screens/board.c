@@ -30,6 +30,8 @@
 #include "screens/lib.h"
 #include "screens/catgrid.h"
 #include "core/store.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 #include "core/colstore.h"
 #include "core/httpd.h"
 #include "core/net.h"
@@ -153,6 +155,7 @@ typedef struct {
 #if SB_PRECISE_POINTER_NAV
   int pointerBrowse;
   float pointerBase;
+  int deskStart; /* the desktop style has put this board in mouse mode (once, until a key takes the focus) */
 #endif
   Timer1 fade;
   Nudge nudge;
@@ -2944,6 +2947,38 @@ static void spot_leave(Board *b) {
 static float home_rows_start(const Board *b) {
   return b->pointerBase + b->hostY.v;
 }
+/* the boards a pointer scrolls freely: Home, and in the desktop style every board */
+static int free_rows(void) {
+  return SCR == SCR_HOME || (desk_on() && (SCR == SCR_DISC || SCR == SCR_COL));
+}
+static float rows_total(const Board *b) {
+  float total = 0;
+  for (int i = 0; i < b->n; i++)
+    if (!b->rows[i].hidden)
+      total += row_h(&b->rows[i]);
+  return total;
+}
+/* the rows' start with the page at its top: under the billboard or spotlight when there is one */
+static float rows_rest(Board *b) {
+  if (spotk(b) && b->nfeat)
+    return ROWS_TOP + (lay0(b) ? HOME_SPOT_DY : 144);
+  return lay0(b) && b->cine ? CINE_TOP : ROWS_TOP;
+}
+static float rows_now(Board *b) {
+  return b->pointerBrowse ? home_rows_start(b)
+                          : (lay0(b) ? b->topY.v : ROWS_TOP) + (spotk(b) ? b->spotY.v : 0) + b->hostY.v;
+}
+static void scroll_begin(Board *b) {
+  if (b->pointerBrowse)
+    return;
+  float base = rows_rest(b), at = rows_now(b);
+  b->pointerBase = base;
+  tween_set(&b->hostY, fminf(0, at - base));
+  b->pointerBrowse = 1;
+  b->winRow = -1;
+  if (spotk(b) && b->nfeat)
+    b->featOn = 1; /* (the billboard stays drawn above the rows) */
+}
 
 static int home_visible_row(const Board *b) {
   float y = home_rows_start(b);
@@ -2961,17 +2996,42 @@ static int home_visible_row(const Board *b) {
 }
 
 static void home_bound_scroll(Board *b) {
-  float total = 0;
+  float bottom = fmaxf(0, b->pointerBase + rows_total(b) + (desk_on() ? 40 : 0) - SB_H);
+  float to = fmaxf(-bottom, fminf(0, b->hostY.to));
+  if (to != b->hostY.to)
+    tween_set(&b->hostY, to);
+}
+/* the scrollbar (the wheel, a drag, PageUp...): the distance from the page's top */
+static void board_scroll_set(float pos, int now) {
+  Board *b = cur();
+  if (!b)
+    return;
+  scroll_begin(b);
+  if (now)
+    tween_set(&b->hostY, -pos);
+  else
+    tween_to(&b->hostY, -pos, 0.18f, EASE_OUT);
+  home_bound_scroll(b);
+}
+static void board_scrollbar(Board *b) {
+  float total = rows_rest(b) + rows_total(b) + 40,
+        pos = rows_rest(b) - (b->pointerBrowse ? b->pointerBase + b->hostY.to : rows_now(b));
+  int at = b->pointerBrowse ? home_visible_row(b) : b->rowIdx, rank = 0, shown = 0;
   for (int i = 0; i < b->n; i++)
-    if (!b->rows[i].hidden)
-      total += row_h(&b->rows[i]);
-  float bottom = fmaxf(0, b->pointerBase + total - SB_H);
-  tween_set(&b->hostY, fmaxf(-bottom, fminf(0, b->hostY.v)));
+    if (!b->rows[i].hidden) {
+      shown++;
+      if (i <= at)
+        rank = shown;
+    }
+  char label[128] = "";
+  if (pos > 40 && at >= 0 && at < b->n)
+    snprintf(label, sizeof label, "%s  \xc2\xb7  %d / %d", T(b->rows[at].title), rank, shown);
+  scrollbar_add(CINE_TOP, SB_H - CINE_TOP - 16, total, SB_H, pos, board_scroll_set, label);
 }
 
 void board_home_keyboard(void) {
-  Board *b = &boards[0];
-  if (SCR != SCR_HOME || !b->pointerBrowse)
+  Board *b = cur();
+  if (!b || !free_rows() || !b->pointerBrowse)
     return;
   int row = home_visible_row(b);
   b->pointerBrowse = 0;
@@ -3093,7 +3153,12 @@ static int board_key(Board *b, int k) {
     return board_key(b, k == K_CH_UP ? K_RIGHT : K_LEFT);
   }
 #if SB_PRECISE_POINTER_NAV
-  if (k == K_BACK && b->pointerBrowse) {
+  if (k == K_BACK && b->pointerBrowse && desk_on()) { /* back to the top; from there Back as usual */
+    if (b->hostY.to < -1) {
+      tween_to(&b->hostY, 0, 0.3f, EASE_OUT);
+      return 1;
+    }
+  } else if (k == K_BACK && b->pointerBrowse) {
     b->pointerBrowse = 0;
     if (spotk(b) && b->nfeat) {
       b->featOn = 1;
@@ -3409,6 +3474,13 @@ static void card_focus(int r, int c) {
   topnav_leave();
   if (spotOn(b))
     spot_leave(b);
+#if SB_PRECISE_POINTER_NAV
+  if (b->pointerBrowse && desk_on()) { /* a right click on a desktop: the card's menu, the row stays where it is */
+    b->rowIdx = r;
+    row->col = c;
+    return;
+  }
+#endif
   if (r == b->rowIdx) {
     row->col = c;
     slide_row(row);
@@ -3595,6 +3667,23 @@ static void board_tick(float dt) {
   int ll = live_list(b);
   if (ll)
     livelist_tick(dt);
+#if SB_PRECISE_POINTER_NAV
+  if (desk_on() && !ll && free_rows()) {
+    if (!b->deskStart) { /* a mouse first: no card opened under a remote's focus until an arrow key asks for it */
+      b->deskStart = 1;
+      if (!b->pointerBrowse) {
+        b->pointerBrowse = 1;
+        b->winRow = -1;
+        tween_set(&b->hostY, 0);
+      }
+    }
+    if (b->pointerBrowse) {
+      b->pointerBase = rows_rest(b); /* (the billboard may arrive after the page) */
+      if (spotk(b) && b->nfeat && !b->featOn)
+        b->featOn = 1;
+    }
+  }
+#endif
   if (b->n && b->rows[b->rowIdx].hidden &&
       (kindb(b) || (b->kind == 0 && b->rows[b->rowIdx].lazyHome && b->rows[b->rowIdx].resolved)) &&
       !(ll && b->rows[b->rowIdx].hasDef && !b->rows[b->rowIdx].resolved)) { /* (the list's category on its way stays) */
@@ -3812,9 +3901,10 @@ static void board_tick(float dt) {
       if (!b->rows[i].hidden)
         y += row_h(&b->rows[i]);
 #if SB_PRECISE_POINTER_NAV
-  if (b->pointerBrowse)
+  if (b->pointerBrowse) {
     home_bound_scroll(b);
-  else
+    tween_tick(&b->hostY, dt);
+  } else
 #endif
   {
     tween_to(&b->hostY, -y, 0.22f, EASE_ROW);
@@ -4085,8 +4175,8 @@ static void row_ahead(Row *r, int cw, int ch) {
 static int slot_row(const Board *b, const Row *r, int ri);
 #if SB_PRECISE_POINTER_NAV
 static void home_card_click(int ri, int col) {
-  Board *b = &boards[0];
-  if (SCR != SCR_HOME || ri < 0 || ri >= b->n)
+  Board *b = cur();
+  if (!b || !free_rows() || ri < 0 || ri >= b->n)
     return;
   Row *r = &b->rows[ri];
   if (r->hidden || col < 0 || col > col_last(r))
@@ -4106,7 +4196,7 @@ static void home_card_click(int ri, int col) {
 
 static void card_hit(float x, float y, float w, float h, int ri, int col) {
 #if SB_PRECISE_POINTER_NAV
-  if (SCR == SCR_HOME) {
+  if (free_rows()) {
     hit_add(x, y, w, h, card_focus, home_card_click, ri, col);
     extern void gfx_xform_point(float *x, float *y);
     float left = x, top = y, right = x + w, bottom = y + h;
@@ -4158,7 +4248,7 @@ static void row_page(int ri, int dir) {
   if (!r->items.n && !r->ntiles)
     return;
 #if SB_PRECISE_POINTER_NAV
-  if (SCR == SCR_HOME) {
+  if (free_rows()) {
     board_home_wheel(ri, dir * (SB_W - 160) / 180, 0);
     return;
   }
@@ -4187,24 +4277,21 @@ static void row_page(int ri, int dir) {
 }
 #if SB_PRECISE_POINTER_NAV
 void board_home_wheel(int ri, float dx, float dy) {
-  Board *b = &boards[0];
-  if (SCR != SCR_HOME)
+  Board *b = cur();
+  if (!b || !free_rows() || live_list(b))
     return;
   if (!dy && (!dx || ri < 0 || ri >= b->n || b->rows[ri].hidden))
     return;
-  if (!b->pointerBrowse && dy > 0 && b->hostY.v >= 0)
+  if (!b->pointerBrowse && dy > 0 && rows_now(b) >= rows_rest(b))
     return;
-  if (!b->pointerBrowse) {
-    b->pointerBase = b->topY.v + (spotk(b) ? b->spotY.v : 0);
-    b->pointerBrowse = 1;
-    b->winRow = -1;
-  }
   topnav_leave();
   if (dy) {
+    scroll_begin(b);
     tween_set(&b->hostY, b->hostY.v + dy * 120);
     home_bound_scroll(b);
     return;
   }
+  scroll_begin(b);
   Row *r = &b->rows[ri];
   float step = step_of(r);
   float last = fmaxf(0, 96 + col_last(r) * step + card_w(r) - SB_W);
@@ -4251,7 +4338,7 @@ static void row_arrows(Board *b, Row *r, int ri, float cy, float ch) {
   float opacity;
   int over = app_ptr_over(0, sy - 40, SB_W, ch + 80);
 #if SB_PRECISE_POINTER_NAV
-  if (SCR == SCR_HOME)
+  if (free_rows())
     opacity = over ? 1 : 0;
   else
 #endif
@@ -4272,14 +4359,14 @@ static void row_arrows(Board *b, Row *r, int ri, float cy, float ch) {
   const float D = 72;
   float y = cy + ch / 2 - D / 2, step = step_of(r), end = 48 + (col_last(r) + 1) * step - r->off.to;
 #if SB_PRECISE_POINTER_NAV
-  if (SCR == SCR_HOME)
+  if (free_rows())
     end = 96 + col_last(r) * step + card_w(r) - r->off.to;
 #endif
   for (int s = 0; s < 2; s++) {
     int fwd = s == 1;
     float rightEdge = SB_W - 40;
 #if SB_PRECISE_POINTER_NAV
-    if (SCR == SCR_HOME)
+    if (free_rows())
       rightEdge = SB_W + 0.5f;
 #endif
     if (fwd ? end <= rightEdge : r->off.to <= 0.5f)
@@ -4460,6 +4547,28 @@ static void card_wide(Board *b, const Row *r, const Item *it, const CardPrep *cp
     card_ep_badge(tag, x, cy, cw, r->wide ? 0 : CARD_MARK,
                   1); /* (Continue Watching as posters: the episode stays on the card as it opens) */
 }
+/* a desktop row's place in its titles, at its header's end: a track with the part in view, and the numbers */
+static void row_position(const Row *r, float y, float lh, float off) {
+  int n = r->ntiles ? r->ntiles : r->items.n;
+  float step = step_of(r), view = SB_W - 96, total = col_last(r) * step + card_w(r);
+  if (n < 2 || total <= view + 1)
+    return;
+  int first = (int)(off / step + 0.5f) + 1, last = first + (int)((view + RGAP) / step) - 1;
+  if (first > n)
+    first = n;
+  if (last > n || off >= total - view - 1)
+    last = n;
+  char s[48];
+  snprintf(s, sizeof s, "%d\xe2\x80\x93%d / %d%s", first, last, n, r->more && !r->ntiles ? "+" : "");
+  int rtl = app_rtl();
+  const float W = 120, H = 5;
+  float tx = rtl ? 52 : SB_W - 52 - W, ty = y + lh / 2 - H / 2;
+  float tw = fmaxf(16, W * view / total), at = (W - tw) * fminf(1, fmaxf(0, off / (total - view)));
+  gfx_rrect(tx, ty, W, H, H / 2, WHITE_A(30));
+  gfx_rrect(rtl ? tx + W - at - tw : tx + at, ty, tw, H, H / 2, WHITE_A(150));
+  text_draw(s, rtl ? tx + W + 16 : tx - 16, y + (lh - text_line_height(22)) / 2, 22, 500, WHITE_A(130), 0, 0,
+            rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+}
 static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
   int rtl = app_rtl();
   float lh = text_line_height(31);
@@ -4484,9 +4593,11 @@ static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
   row_lay(b, r, ri, &L);
   float cy = y + 18 + lh + 26, step = step_of(r), off = L.off, cw = card_w(r), ch = card_h(r);
 #if SB_PRECISE_POINTER_NAV
-  if (SCR == SCR_HOME)
+  if (free_rows())
     hit_act(0, y, SB_W, cy + ch - y, home_wheel_area, ri, 0);
 #endif
+  if (desk_on() && ra > 0.5f)
+    row_position(r, y + 18, lh, off);
   int i0 = (int)(off / step) - 1, i1 = (int)((off + SB_W - 48) / step) + 1;
   if (i0 < 0)
     i0 = 0;
@@ -4718,9 +4829,9 @@ static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
 #if SB_WINDOWED || SB_POINTER
   if ((active
 #if SB_PRECISE_POINTER_NAV
-       || SCR == SCR_HOME
+       || free_rows()
 #endif
-       ) && ra > 0.5f)
+        ) && ra > 0.5f)
     row_arrows(b, r, ri, cy, ch);
 #endif
   gfx_offset_pop();
@@ -4902,6 +5013,9 @@ static void board_draw(void) {
     home_pin(b);
   gfx_offset_pop();
   gfx_clip_pop();
+#if SB_PRECISE_POINTER_NAV
+  board_scrollbar(b);
+#endif
 }
 /* the first cards of the first rows (as drawn): asked for; whether all are in */
 static int first_cards(Board *b, int nrows) {
@@ -5062,7 +5176,8 @@ void board_live_changed(void) {
 }
 void board_invalidate_all(void) {
 #if SB_PRECISE_POINTER_NAV
-  boards[0].pointerBrowse = 0;
+  for (int i = 0; i < NBOARDS; i++)
+    boards[i].pointerBrowse = boards[i].deskStart = 0;
 #endif
   for (int i = 0; i < NBOARDS; i++) {
     boards[i].built = 0;
@@ -5144,7 +5259,7 @@ static int board_origin(float *x, float *y) {
     return livelist_origin(x, y);
   int row = b->rowIdx, col = -1;
 #if SB_PRECISE_POINTER_NAV
-  if (SCR == SCR_HOME && clickedHomeRow >= 0) {
+  if (free_rows() && clickedHomeRow >= 0) {
     row = clickedHomeRow;
     col = clickedHomeCol;
   } else if (b->pointerBrowse)

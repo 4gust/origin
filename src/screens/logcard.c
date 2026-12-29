@@ -17,6 +17,7 @@
 #include "ui/qr.h"
 #include "ui/widgets.h"
 #include "core/update.h"
+#include "core/repo.h"
 #include "core/form.h"
 #include "platform/plat.h"
 #include <math.h>
@@ -29,7 +30,7 @@ static struct {
   char out[16], where[48], err[512], why[200], url[600];
 } C;
 static SGlass glass;
-#define SB_ISSUES "https://github.com/betterstremio/origin/issues/new" /* where this build's issues go */
+#define SB_ISSUES "https://github.com/" SB_REPO "/issues/new" /* where this build's issues go */
 /* the platform, in the issue's text (the device's own name stays on the TV) */
 static const char *plat_label(void) {
 #if SB_WEBOS

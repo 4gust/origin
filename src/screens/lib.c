@@ -18,6 +18,8 @@
 #include "ui/widgets.h"
 #include "ui/sound.h"
 #include "core/hit.h"
+#include "core/desktop.h"
+#include "ui/scrollbar.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -27,7 +29,7 @@
 #define CHANNELS 6
 #define NF 7
 #define NB (NF + 1) /* the categories, then the sort */
-#define COLS 5
+#define COLS lib_cols()
 #define REM_MAX 200 /* the most titles the grid looks through to find the one just taken out (its fade) */
 #define LW 300.0f /* the posters */
 #define LSTEP 352.0f
@@ -37,6 +39,10 @@
 #define RAIL_X 48.0f
 #define RAIL_Y 212.0f
 #define PILL_H 60.0f /* as the top bar's */
+static int lib_cols(void) { /* 5, or in the desktop style as many as fit */
+  int n = desk_on() ? (int)((SB_W - 2 * GRID_X - LW) / LSTEP) + 1 : 5;
+  return n < 5 ? 5 : n;
+}
 static const char *F_LB[NF] = { "All", "Movies", "Shows", "In progress", "Watched", "Not watched", "TV Channels" };
 static const char *S_KEY[4] = { "added", "watched", "az", "year" };
 static const char *S_LB[4] = { "Recently added", "Recently watched", "A\xe2\x80\x93Z", "Newest" };
@@ -657,6 +663,12 @@ static void tick(float dt) {
   timer_tick(&L.headIn, dt);
   timer_tick(&L.factsIn, dt);
 }
+static void scroll_to(float pos, int now) {
+  if (now)
+    tween_set(&L.gridY, -pos);
+  else
+    tween_to(&L.gridY, -pos, 0.18f, EASE_OUT);
+}
 static float col_x(int c) {
   float x = GRID_X + c * LSTEP;
   return app_rtl() ? SB_W - x - LW : x;
@@ -840,7 +852,7 @@ static void draw(void) {
         break;
       if (y + card_h() < GRID_TOP)
         continue;
-      int near = r >= fr - 1 && r <= fr + 3;
+      int near = desk_on() || (r >= fr - 1 && r <= fr + 3); /* (a free scroll: every row on screen) */
       for (int c = 0; c < COLS; c++) {
         int i = r * COLS + c;
         if (i >= L.n)
@@ -882,6 +894,13 @@ static void draw(void) {
       }
     }
   gfx_clip_pop();
+  if (L.n) {
+    int at = (int)(-L.gridY.to / row_h() + 0.5f) * COLS + 1;
+    char label[48];
+    snprintf(label, sizeof label, "%d / %d", at > L.n ? L.n : at, L.n);
+    scrollbar_add(GRID_TOP, SB_H - GRID_TOP - 16, ROW0_Y - GRID_TOP + rows * row_h() + 20, SB_H - GRID_TOP, -L.gridY.to,
+                  scroll_to, label);
+  }
 }
 static int origin(float *x, float *y) {
   if (L.zone != 1 || !L.n || topNav.active)
