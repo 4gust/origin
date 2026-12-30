@@ -1,0 +1,47 @@
+# A fork's iOS preview: the app built for Xcode's simulator, run on an iPhone and an iPad, and its screenshots (with the
+# app's log) pushed to the branch ios-shots. Run by a push to the branch ios, or by hand.
+name: iOS preview (fork)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ios-preview
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    if: github.repository != 'betterstremio/origin'
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tools
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - name: App keys (placeholders)
+        run: bash tools/ci/keys.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ibuild
+          key: ibuild-sim-${{ runner.os }}-${{ hashFiles('tools/native-versions.sh', 'tools/apple/build-deps.sh', 'tools/apple/sdl-uiscene.patch') }}
+      - name: Libraries for the simulator
+        run: bash tools/apple/build-deps.sh simulator
+      - name: App for the simulator
+        run: IOS_SLICE=simulator OUT="$RUNNER_TEMP/sim" bash packaging/ios/pack.sh --clean
+      - name: Screenshots
+        run: bash tools/ci/ios-shots.sh "$RUNNER_TEMP/sim/Origin.app" "$RUNNER_TEMP/shots"
+      - name: Push the screenshots to ios-shots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd "$RUNNER_TEMP/shots" 2>/dev/null || exit 0
+          git init -q && git checkout -qb ios-shots && git add -A
+          git -c user.name=github-actions -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "iOS screenshots of $GITHUB_SHA"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ios-shots
