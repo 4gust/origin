@@ -36,6 +36,9 @@
 #include "core/hit.h"
 #include "core/desktop.h"
 #include "ui/desk.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 
 #define CW 640.0f
 #define PX 36.0f
@@ -652,6 +655,28 @@ static void collection_done_hit(int a, int b) {
   (void)b;
   collection_submit();
 }
+int cwmenu_is(const Screen *s) {
+  return s == &menu;
+}
+#if SB_IOS_NATIVE
+/* iOS: the menu is the system's action sheet */
+static void native_pick(int i, const char *t) {
+  (void)t;
+  if (!M.open)
+    return;
+  if (i < 0 || i >= M.n)
+    menu_close();
+  else
+    item_act(i, 0);
+}
+static void native_menu(void) {
+  IosChoice c[MENU_ACTIONS];
+  for (int i = 0; i < M.n; i++)
+    c[i] = (IosChoice){ M.labels[i], ios_symbol_name(M.icons[i]), i, M.acts[i] == A_REMOVE_CW };
+  ios_dialog(1, M.it.name, M.sub[0] ? M.sub : M.kind, c, M.n, T("Cancel"), M.from[0], M.from[1], M.from[2], M.from[3],
+             native_pick);
+}
+#endif
 static void draw(void) {
   if (M.editing) {
     float w = fminf(920, SB_W - 48), x = (SB_W - w) / 2, y = fmaxf(20, (SB_H - osk_height() - 150) / 2);
@@ -670,6 +695,14 @@ static void draw(void) {
     }
     return;
   }
+#if SB_IOS_NATIVE
+  if (form_touch()) {
+    if (M.open)
+      native_menu();
+    fx_draw();
+    return;
+  }
+#endif
   draw_menu();
   fx_draw();
 } /* (the action's chip outlives the menu) */
@@ -753,11 +786,20 @@ void cwmenu_fx_lib(int added, const Item *it) {
   if (it)
     sb_poster_of(it, FX.poster, sizeof FX.poster);
 }
+static float anchor[4];
+void cwmenu_anchor(float x, float y, float w, float h) {
+  anchor[0] = x, anchor[1] = y, anchor[2] = w, anchor[3] = h;
+}
 void cwmenu_show(const Item *it) {
   if (tmcol_is(it))
     return; /* a collection card is no title: nothing to play, save or mark */
   float fx, fy, fw, fh, fr;
   int held = hold_trace_rect(&fx, &fy, &fw, &fh, &fr);
+  if (anchor[2] > 0) { /* (a phone's long press: the card it was on) */
+    held = 1;
+    fx = anchor[0], fy = anchor[1], fw = anchor[2], fh = anchor[3], fr = 8;
+    anchor[2] = 0;
+  }
   if (it->ep && it->video) { /* a channel's video: its sources, with Mark as watched */
     streams_show(it->type, it->id, it->videoId, it->name, it->epName);
     return;

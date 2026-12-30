@@ -8,6 +8,9 @@
 #include <string.h>
 #include <math.h>
 #include <dirent.h>
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 
 /* ---- a small SVG path rasteriser: flatten to polygons, scanline fill (non-zero winding), 4x4 supersampling ---- */
 typedef struct {
@@ -488,8 +491,17 @@ static Cached *icon_get(int def, int px, int rot) {
         p->y = m + x * sn + y * cs;
       }
   }
-  unsigned char *bmp = defs[def].stroke > 0 ? rasterise_stroke(&sh, defs[def].vb, px, defs[def].stroke)
-                                            : rasterise(&sh, defs[def].vb, px);
+  unsigned char *bmp = NULL;
+#if SB_IOS_NATIVE
+  bmp = malloc((size_t)px * px); /* iOS: the system's symbol, where there is one */
+  if (bmp && !(rot == 0 && ios_symbol(defs[def].name, px, bmp))) {
+    free(bmp);
+    bmp = NULL;
+  }
+#endif
+  if (!bmp)
+    bmp = defs[def].stroke > 0 ? rasterise_stroke(&sh, defs[def].vb, px, defs[def].stroke)
+                               : rasterise(&sh, defs[def].vb, px);
   if (!atlas_put(bmp, px, px, -1, 0, &c->slot)) {
     c->slot.page = -1;
     c->own = gfx_tex_create(bmp, px, px, 1, 1);

@@ -3,6 +3,7 @@
    plays it behind the rectangle this card makes see-through). Under the picture: the name, the year and length, the
    description, and Play, My List, Details. A tap outside or Back closes it. */
 #include "screens/phone.h"
+#include "screens/cwmenu.h"
 #include "screens/btrailer.h"
 #include "core/form.h"
 #include "core/i18n.h"
@@ -55,6 +56,11 @@ static void on_meta(cJSON *m, void *ud) { /* the description and the year line, 
     snprintf(K.it.background, sizeof K.it.background, "%s", t.background);
 }
 void phone_peek_open(const Item *it, float x, float y, float w, float h) {
+#if SB_IOS_NATIVE
+  cwmenu_anchor(x, y, w, h); /* iOS: a long press brings up the system's action sheet */
+  cwmenu_show(it);
+  return;
+#endif
   K.it = *it;
   K.fx = x;
   K.fy = y;

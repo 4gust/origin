@@ -4,6 +4,12 @@
 #include "core/form.h"
 #include "core/touch.h"
 #include "screens/phone.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#include "screens/cwmenu.h"
+#include "screens/search.h"
+#include "screens/settings.h"
+#endif
 #include <stdint.h>
 #include <math.h>
 /* Origin, native. The window, the GL context, the frame loop; everything else is in
@@ -714,6 +720,46 @@ static void desktop_apply(void) {
 }
 /* one frame while the window's border is dragged (plat_live_draw: Windows' own loop runs then, not this one): the new
    size, a tick and the drawing, as the loop below does them */
+#if SB_IOS_NATIVE
+/* the simulator's screenshots (tools/ci/ios-shots.sh): SB_IOS_DEMO opens one screen once the start screen is gone */
+static void ios_demo(void) {
+  static double t0;
+  static int step;
+  const char *d = getenv("SB_IOS_DEMO");
+  if (!d || !*d || !app_splash_done)
+    return;
+  if (!t0)
+    t0 = app_now();
+  double t = app_now() - t0;
+  Item it;
+  memset(&it, 0, sizeof it);
+  snprintf(it.id, sizeof it.id, "tt0903747");
+  snprintf(it.type, sizeof it.type, "series");
+  snprintf(it.name, sizeof it.name, "Breaking Bad");
+  if (step == 0 && t > 3) {
+    step = 1;
+    if (!strcmp(d, "settings") || !strcmp(d, "settings-page"))
+      app_open_settings();
+    else if (!strcmp(d, "search"))
+      phone_go_tab(SCR_SEARCH);
+    else if (!strcmp(d, "title")) {
+      DetailParams p;
+      memset(&p, 0, sizeof p);
+      p.it = it;
+      app_go(SCR_DETAIL, &p, 0);
+    } else if (!strcmp(d, "menu"))
+      cwmenu_show(&it);
+  } else if (step == 1 && t > 6) {
+    step = 2;
+    if (!strcmp(d, "settings-page"))
+      settings_open_about();
+    else if (!strcmp(d, "search")) {
+      search_set_query("dune");
+      search_now();
+    }
+  }
+}
+#endif
 static SDL_Window *liveWin;
 static void live_frame(void) {
   static Uint32 t0;
@@ -1792,8 +1838,7 @@ int main(int argc, char **argv) {
     watchnext_tick(0);
 #endif
     p2p_test_tick(frame); /* development: SB_P2PTEST / SB_P2PCYCLES */
-    if (frame == 90 && getenv("SB_PLAY_FROM"))
-      play_from_addon(); /* development: the first stream an addon gives, as its row would play it */
+    if (frame == 90 && getenv("SB_PLAY_FROM"))      play_from_addon(); /* development: the first stream an addon gives, as its row would play it */
     if (frame == 90 && getenv("SB_OPEN")) { /* development: a title's page, SB_OPEN=stremio:///detail/movie/tt1228705 */
       if (!SDL_strncasecmp(getenv("SB_OPEN"), "origin:", 7))
         app_link(getenv("SB_OPEN")); /* (origin://detail/movie/tt1228705: as the system would hand it over) */
@@ -1816,6 +1861,9 @@ int main(int argc, char **argv) {
                getenv("SB_PLAY_ID") ? getenv("SB_PLAY_ID") : "tt27369017",
                getenv("SB_PLAY_VID") ? getenv("SB_PLAY_VID") : "", 0);
     } /* development: play a stream straight away */
+#if SB_IOS_NATIVE
+    ios_demo();
+#endif
     /* at rest the screen keeps its last frame and the loop waits for input, drawing twice a second for what changes
        by itself (a clock, a caret) and at once when an answer arrives (a row; a picture asked for by that draw brings
        the full rate back until it is in). A phone rests with no finger down, nothing scrolling, moving or loading and
@@ -1969,6 +2017,9 @@ int main(int argc, char **argv) {
           int hidden = splash_covers();
           if (hidden)
             gfx_clip_push(-8, -8, 1, 1);
+#if SB_IOS_NATIVE
+          ios_ui_frame_begin(SB_W, SB_H); /* (UIKit's views are declared as the pages are drawn) */
+#endif
           app_draw();
           if (hidden)
             gfx_clip_pop();
@@ -1976,6 +2027,9 @@ int main(int argc, char **argv) {
         splash_draw();
         castlink_draw();
         nerds_draw();
+#if SB_IOS_NATIVE
+        ios_ui_frame_end();
+#endif
       }
     }
     Uint32 tB = SDL_GetTicks();

@@ -34,7 +34,16 @@
 #define PH_TXT2 RGBA(0xf2, 0xf1, 0xf6, 168)
 #define PH_SURF RGB(0x1d, 0x1b, 0x26)
 
+#ifndef SB_IOS_NATIVE
+#define SB_IOS_NATIVE 0 /* (only iOS's target.h says otherwise) */
+#endif
+
 void phone_register(void); /* main.c: the phone's screens in place of the TV's (a phone or a tablet only) */
+/* iOS (platform/ios/native_ui.h): the tabs, Settings, search and dialogs are UIKit's. 1 when a page may put its own up:
+   nothing of the app's own covers it (the start screen, the guide, a sheet, a film) */
+int phone_native_page(void);
+void phone_native_bars(void); /* the tab bar and the swipe back, as this frame needs them */
+int phone_has_settings_button(void); /* a page shows its own way into Settings (no tab for it) */
 int phone_owns(int scr); /* that screen is the phone's own (else a TV page shown as it is, for now) */
 void phone_bars_draw(void); /* the tab bar, over the page (app.c) */
 int phone_dock_bounds(float *x, float *y, float *w, float *h); /* tablet dock overlay, for touch-region exclusion */

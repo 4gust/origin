@@ -15,6 +15,9 @@
 #include "ui/osk.h"
 #include "ui/icon.h"
 #include "ui/widgets.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 #include <SDL2/SDL.h>
 #include <math.h>
 #include <stdio.h>
@@ -26,6 +29,14 @@ static struct {
   float lastOff;
 } Q;
 static void kb(int on) {
+#if SB_IOS_NATIVE
+  if (phone_native_page()) { /* (the system's search field has its own keyboard) */
+    if (!on)
+      ios_search_blur();
+    Q.typing = 0;
+    return;
+  }
+#endif
   if (on && !SDL_IsTextInputActive()) {
     text_place_top();
     plat_keyboard_field(search_query(), KB_SEARCH);
@@ -69,8 +80,24 @@ static void scope_act(int a, int b) {
   search_set_live_only(search_live_only() ? 0 : search_chip_scope());
   scroller_set(&Q.page, 0);
 }
-static void res_tap(int i, int b) {
-  (void)b;
+#if SB_IOS_NATIVE
+static void native_change(int id, const char *t) {
+  (void)id;
+  search_set_query(t);
+  scroller_set(&Q.page, 0);
+}
+static void native_done(int id, const char *t) {
+  native_change(id, t);
+  search_now();
+}
+static void native_cancel(int id, const char *t) {
+  (void)id;
+  (void)t;
+  search_set_query("");
+  scroller_set(&Q.page, 0);
+}
+#endif
+static void res_tap(int i, int b) {  (void)b;
   const ItemList *l = search_results();
   if (i < l->n) {
     kb(0);
@@ -154,11 +181,18 @@ static void draw_page(void) {
   const ItemList *l = search_results();
   /* the field */
   float fy = phone_content_top() + 10, fh = 46, fx = PH_M, fw = SB_W - 2 * PH_M;
+  float tx = fx + 44, ty = fy + fh / 2 - text_line_height(PH_TX_BODY + 2) / 2.0f;
+#if SB_IOS_NATIVE
+  if (phone_native_page()) /* iOS: the system's search field */
+    ios_search(fx - 8, fy - 5, fw + 16, fh + 10,
+               search_live_only() ? search_scope_hint() : T("Films, series, people"), q, native_change, native_done,
+               native_cancel);
+  else {
+#endif
   gfx_rrect(fx, fy, fw, fh, 12, Q.typing ? WHITE_A(34) : WHITE_A(22));
   if (Q.typing)
     gfx_ring(fx, fy, fw, fh, 12, 1.5f, WHITE_A(90));
   icon_draw("ph_search", fx + 12, fy + fh / 2 - 11, 22, PH_TXT2);
-  float tx = fx + 44, ty = fy + fh / 2 - text_line_height(PH_TX_BODY + 2) / 2.0f;
   if (*q) {
     float w = text_draw(q, tx, ty, PH_TX_BODY + 2, 500, PH_TXT, 0, fw - 44 - 44, ALIGN_LEFT);
     if (Q.typing && fmod(app_now(), 1.0) < 0.6)
@@ -174,6 +208,9 @@ static void draw_page(void) {
       gfx_rect(tx, fy + 12, 2, fh - 24, ACC | 0xff000000u);
   }
   hit_act(fx, fy, fw - (*q ? 44 : 0), fh, field_act, 0, 0);
+#if SB_IOS_NATIVE
+  }
+#endif
   float y = fy + fh + 12;
   /* the suggested names */
   const char *sg[8];

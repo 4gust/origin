@@ -77,7 +77,7 @@ static int chips_any(void) { /* every tab off: no strip */
 }
 /* where the page's own content begins: under the top bar and, on Home and the tab pages, the chips */
 static float top_h(const Ph *p) {
-  if (phone_is_tablet())
+  if (phone_is_tablet() && !SB_IOS_NATIVE) /* (iOS has no dock: a tablet's top is a phone's) */
     return p->kind == 2 ? phone_top_inset() + PH_TOPBAR : phone_content_top();
   return phone_top_inset() + PH_TOPBAR + (p->kind == 2 || !chips_any() ? 0 : PH_CHIPS);
 }
@@ -668,7 +668,7 @@ static const char *tab_name(void) {
   }
 }
 static void topbar_contents(Ph *p) {
-  if (phone_is_tablet() && p->kind != 2)
+  if (phone_is_tablet() && p->kind != 2 && !SB_IOS_NATIVE)
     return;
   float k = p->page.off / 120;
   if (k < 0)
@@ -692,21 +692,24 @@ static void topbar_contents(Ph *p) {
     text_draw(colTitle, 60, ti + PH_TOPBAR / 2 - text_line_height(20) / 2.0f, 20, 800, PH_TXT, -0.3f, SB_W - 76, ALIGN_LEFT);
     return;
   }
-  float tw = text_draw(T(p->kind == 1 ? tab_name() : "Home"), PH_M, ti + PH_TOPBAR / 2 - text_line_height(22) / 2.0f, 22, 800,
-                       PH_TXT, -0.4f, SB_W / 2, ALIGN_LEFT);
-  { /* the phone app is a beta: said where it is seen first */
+  int tpx = SB_IOS_NATIVE ? 32 : 22; /* (iOS: its large title) */
+  float tw = text_draw(T(p->kind == 1 ? tab_name() : "Home"), PH_M, ti + PH_TOPBAR / 2 - text_line_height(tpx) / 2.0f,
+                       tpx, 800, PH_TXT, -0.4f, SB_W / 2, ALIGN_LEFT);
+  if (!SB_IOS_NATIVE) { /* the phone app is a beta: said where it is seen first */
     float bw = text_width("BETA", 10, 800, 0.8f) + 12, bx = PH_M + tw + 8, by = ti + PH_TOPBAR / 2 - 9;
     gfx_rrect(bx, by, bw, 18, 9, col_alpha(ACC | 0xff000000u, 0.85f));
     text_draw("BETA", bx + bw / 2, by + 9 - text_line_height(10) / 2.0f, 10, 800, ACC_FG | 0xff000000u, 0.8f, 0,
               ALIGN_CENTER);
   }
-  float bx = SB_W - PH_M - 36;
-  int pr = touch_pressed(NULL, open_settings, 0, 0);
-  gfx_circle(bx + 18, ti + PH_TOPBAR / 2, 17, pr ? WHITE_A(60) : WHITE_A(26));
-  icon_draw("nav_set", bx + 7, ti + PH_TOPBAR / 2 - 11, 22, PH_TXT);
-  phone_update_dot(bx + 31, ti + PH_TOPBAR / 2 - 12);
   hit_shield(0, ti, SB_W, PH_TOPBAR); /* (first: the button goes on top of it) */
-  hit_act(bx - 6, ti, 48, PH_TOPBAR, open_settings, 0, 0);
+  if (phone_has_settings_button()) {
+    float bx = SB_W - PH_M - 36;
+    int pr = touch_pressed(NULL, open_settings, 0, 0);
+    gfx_circle(bx + 18, ti + PH_TOPBAR / 2, 17, pr ? WHITE_A(60) : WHITE_A(26));
+    icon_draw("nav_set", bx + 7, ti + PH_TOPBAR / 2 - 11, 22, PH_TXT);
+    phone_update_dot(bx + 31, ti + PH_TOPBAR / 2 - 12);
+    hit_act(bx - 6, ti, 48, PH_TOPBAR, open_settings, 0, 0);
+  }
   chips_draw(p, p->kind == 1, k);
 }
 static void topbar_draw(Ph *p) {
