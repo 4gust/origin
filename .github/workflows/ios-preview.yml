@@ -15,14 +15,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  simulator:
+  # the IPA itself, on an Intel Mac (the Apple Silicon ones are often all busy): the compile check, and a download
+  device:
     if: github.repository != 'betterstremio/origin'
-    runs-on: macos-26
+    runs-on: macos-15-intel
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Tools
-        run: sudo xcode-select -s /Applications/Xcode_26.3.app 2>/dev/null || ls /Applications | grep Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - name: App keys (placeholders)
+        run: bash tools/ci/keys.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ibuild
+          key: ibuild-device-${{ runner.os }}-${{ hashFiles('tools/native-versions.sh', 'tools/apple/build-deps.sh', 'tools/apple/sdl-uiscene.patch') }}
+      - name: Libraries for a phone
+        run: bash tools/apple/build-deps.sh device
+      - name: IPA
+        run: SB_REPO="$GITHUB_REPOSITORY" OUT="$PWD/dist" bash packaging/ios/pack.sh --clean
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: ios-ipa
+          path: dist/
+
+  simulator:
+    if: github.repository != 'betterstremio/origin'
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tools
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
       - name: App keys (placeholders)
         run: bash tools/ci/keys.sh
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
