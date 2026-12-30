@@ -163,7 +163,7 @@ A PC opens in the desktop style: the tabs in a sidebar, a denser layout and no r
 - Ctrl+wheel or Ctrl + / - / 0 zooms, PageUp, PageDown, Home and End scroll, Ctrl+F searches, F11 is fullscreen.
 - Intros and recaps skip by themselves on Windows (times from TheIntroDB, IntroDB and AniSkip; Settings > Playback).
 
-A fork releases its own Windows build from **Actions > Windows release (fork)**, or by pushing a `vX.Y.Z` tag that matches `VERSION`. That build takes its updates from the fork.
+A fork releases its own Windows build and iPhone/iPad IPA from **Actions > Fork release**, or by pushing a `vX.Y.Z` tag that matches `VERSION`. Those builds take their updates from the fork.
 
 ## Coming from 2.x or from Stremio Origin
 From 3.0.0 the app id is `io.github.betterstremio.origin`. Origin and Stremio Origin no longer replace each other, so both can be installed on one TV.

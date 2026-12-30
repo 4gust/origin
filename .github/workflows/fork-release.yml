@@ -1,8 +1,8 @@
-# A fork's Windows release: the setup (.exe), its .sha256 and the portable zip, built on GitHub and published as
-# release vX.Y.Z (VERSION). The build updates itself from this repository (SB_REPO, core/repo.h).
-# Run it from Actions > Windows release (fork) > Run workflow, or push a tag vX.Y.Z.
+# A fork's release: the Windows setup (.exe), its .sha256 and the portable zip, and the iPhone and iPad IPA, built on
+# GitHub and published as release vX.Y.Z (VERSION). The build updates itself from this repository (SB_REPO, core/repo.h).
+# Run it from Actions > Fork release > Run workflow, or push a tag vX.Y.Z.
 # Without a KEYS_ENV secret (the keys.env of docs/building.md), Nuvio sign-in is off; Stremio works.
-name: Windows release (fork)
+name: Fork release
 
 on:
   workflow_dispatch:
@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: windows-release-${{ github.ref }}
+  group: fork-release-${{ github.ref }}
 
 jobs:
   windows:
@@ -56,3 +56,34 @@ jobs:
           [ ! -f "docs/releases/$V.md" ] || notes=(--notes-file "docs/releases/$V.md")
           gh release create "v$V" dist/*_windows_setup.exe dist/*_windows_setup.exe.sha256 dist/*_windows_portable.zip \
             --target "$GITHUB_SHA" --title "Origin $V" "${notes[@]}"
+
+  # the iPhone and iPad IPA, unsigned: AltStore, SideStore or Sideloadly sign it with your Apple ID. Added to the release
+  ios:
+    if: github.repository != 'betterstremio/origin'
+    needs: windows
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Tools
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.3.app
+          echo "V=$(tr -d '[:space:]' < VERSION)" >> "$GITHUB_ENV"
+      - name: App keys
+        env:
+          KEYS_ENV: ${{ secrets.KEYS_ENV }}
+        run: |
+          [ -z "$KEYS_ENV" ] || export RELEASE=true
+          bash tools/ci/keys.sh
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/ibuild
+          key: ibuild-device-${{ runner.os }}-${{ hashFiles('tools/native-versions.sh', 'tools/apple/build-deps.sh', 'tools/apple/sdl-uiscene.patch') }}
+      - name: Libraries (SDL2, libmpv, OpenSSL, curl)
+        run: bash tools/apple/build-deps.sh device
+      - name: IPA
+        run: SB_REPO="$GITHUB_REPOSITORY" OUT="$PWD/dist" bash packaging/ios/pack.sh --clean
+      - name: Add to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v$V" dist/*_ios.ipa dist/*_ios.ipa.sha256 --clobber
