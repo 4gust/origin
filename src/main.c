@@ -687,39 +687,6 @@ static void to_layout(SDL_Window *win, int mx, int my, float *x, float *y) {
 #define TV_IDLE_MS 33
 static int tvHzMeasuring;
 #endif
-#if SB_WINDOWED
-/* a desktop: the swap waits for the monitor, at most 120 frames a second (a 240 Hz one draws every second refresh), and
-   the pacer is told that rate, so motion steps evenly; again when the window moves to another monitor */
-/* Nothing pressed for 2 s and no film open: at most 60 frames a second (a 240 Hz monitor: every 4th refresh), which
-   halves what an idle Home costs on a fast monitor; the next key, click or move brings the full rate back that frame.
-   Motion keeps its speed: the pacer hears of the rate */
-static int dHz = 60, dK = 1, dIdle;
-static int idle_k(void) {
-  int k = (dHz + 59) / 60;
-  if (k < dK)
-    k = dK;
-  return k > 4 ? 4 : k;
-}
-/* A window left alone for DEEP_IDLE_S, 30 s (on battery DEEP_IDLE_BATTERY_S, 10 s: nothing pressed or moved, no film
-   playing, no trailer playing behind the Home, no picture on its way) goes down to 30 frames a second (the fastest
-   rate that still is a multiple of the monitor's, at most every 4th refresh): the idle Home costs about half again.
-   The same key, click or move brings the full rate back. */
-#define DEEP_IDLE_S 30
-#define DEEP_IDLE_BATTERY_S 10
-static int dDeep;
-static int deep_k(void) {
-  int k = (dHz + 29) / 30;
-  if (k < idle_k())
-    k = idle_k();
-  return k > 4 ? 4 : k;
-}
-static void desktop_apply(void) {
-  int k = dDeep ? deep_k() : dIdle ? idle_k() : dK;
-  GL_INTERVAL(vsyncOn ? k : 0); /* (without vsync, the Mac's: the loop alone keeps the monitor's rate) */
-  pace_set_hz(dHz / k);
-}
-/* one frame while the window's border is dragged (plat_live_draw: Windows' own loop runs then, not this one): the new
-   size, a tick and the drawing, as the loop below does them */
 #if SB_IOS_NATIVE
 /* the simulator's screenshots (tools/ci/ios-shots.sh): SB_IOS_DEMO opens one screen once the start screen is gone */
 static void ios_demo(void) {
@@ -760,6 +727,39 @@ static void ios_demo(void) {
   }
 }
 #endif
+#if SB_WINDOWED
+/* a desktop: the swap waits for the monitor, at most 120 frames a second (a 240 Hz one draws every second refresh), and
+   the pacer is told that rate, so motion steps evenly; again when the window moves to another monitor */
+/* Nothing pressed for 2 s and no film open: at most 60 frames a second (a 240 Hz monitor: every 4th refresh), which
+   halves what an idle Home costs on a fast monitor; the next key, click or move brings the full rate back that frame.
+   Motion keeps its speed: the pacer hears of the rate */
+static int dHz = 60, dK = 1, dIdle;
+static int idle_k(void) {
+  int k = (dHz + 59) / 60;
+  if (k < dK)
+    k = dK;
+  return k > 4 ? 4 : k;
+}
+/* A window left alone for DEEP_IDLE_S, 30 s (on battery DEEP_IDLE_BATTERY_S, 10 s: nothing pressed or moved, no film
+   playing, no trailer playing behind the Home, no picture on its way) goes down to 30 frames a second (the fastest
+   rate that still is a multiple of the monitor's, at most every 4th refresh): the idle Home costs about half again.
+   The same key, click or move brings the full rate back. */
+#define DEEP_IDLE_S 30
+#define DEEP_IDLE_BATTERY_S 10
+static int dDeep;
+static int deep_k(void) {
+  int k = (dHz + 29) / 30;
+  if (k < idle_k())
+    k = idle_k();
+  return k > 4 ? 4 : k;
+}
+static void desktop_apply(void) {
+  int k = dDeep ? deep_k() : dIdle ? idle_k() : dK;
+  GL_INTERVAL(vsyncOn ? k : 0); /* (without vsync, the Mac's: the loop alone keeps the monitor's rate) */
+  pace_set_hz(dHz / k);
+}
+/* one frame while the window's border is dragged (plat_live_draw: Windows' own loop runs then, not this one): the new
+   size, a tick and the drawing, as the loop below does them */
 static SDL_Window *liveWin;
 static void live_frame(void) {
   static Uint32 t0;
