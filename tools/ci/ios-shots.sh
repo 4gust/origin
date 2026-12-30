@@ -17,7 +17,9 @@ for prefix in sys.argv[1:]:
 sys.exit("no simulator")' "$@"
 }
 shoot() { # udid kind name demo seconds
-  SIMCTL_CHILD_SB_SKIP_LOGIN=1 SIMCTL_CHILD_SB_IOS_DEMO="$4" \
+  local play=""
+  [ "$4" = player ] && play="$PWD/docs/brag.mp4" # (the simulator reads the Mac's files)
+  SIMCTL_CHILD_SB_SKIP_LOGIN=1 SIMCTL_CHILD_SB_IOS_DEMO="$4" SIMCTL_CHILD_SB_PLAY="$play" \
     xcrun simctl launch --terminate-running-process --stderr="$OUT/$2-$3.log" "$1" $ID >/dev/null
   sleep "$5"
   xcrun simctl io "$1" screenshot "$OUT/$2-$3.png" >/dev/null 2>&1
@@ -30,13 +32,15 @@ for kind in iPhone iPad; do
   xcrun simctl ui "$udid" appearance dark
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 || true
   xcrun simctl install "$udid" "$APP"
-  shoot "$udid" $kind home "" 45
+  shoot "$udid" $kind first "" 60 # (the first launch: the simulator's network wakes up)
   shoot "$udid" $kind settings settings 20
   shoot "$udid" $kind settings-page settings-page 20
   shoot "$udid" $kind search search 25
   shoot "$udid" $kind title title 30
   shoot "$udid" $kind menu menu 30
-  shoot "$udid" $kind player player 35
+  shoot "$udid" $kind player player 30
+  shoot "$udid" $kind home "" 30
+  rm -f "$OUT/$kind-first.png" "$OUT/$kind-first.log"
   xcrun simctl shutdown "$udid"
 done
 ls -l "$OUT"

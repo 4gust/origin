@@ -106,6 +106,15 @@ static const struct {
   { "lib_new", "sparkles" },             { "lib_sort", "arrow.up.arrow.down" },
   { "d_award", "rosette" },              { "trend", "chart.line.uptrend.xyaxis" },
   { "lt_star", "star" },                 { "g_star", "star.fill" },
+  { "g_heart", "heart" },                { "g_bolt", "bolt" },
+  { "g_spark", "sparkles" },             { "g_stack", "square.stack.3d.up" },
+  { "g_usb", "externaldrive" },          { "g_phone", "iphone" },
+  { "g_wifi", "wifi" },                  { "g_dpad", "dpad" },
+  { "g_back", "arrow.uturn.backward" },  { "g_speed", "speedometer" },
+  { "g_chip", "cpu" },                   { "g_sync", "arrow.triangle.2.circlepath" },
+  { "g_type", "textformat" },            { "g_bug", "ant" },
+  { "nav_set", "gearshape" },            { "nav_search", "magnifyingglass" },
+  { "d_country", "globe" },
 };
 static const char *symbol_of(const char *icon) {
   for (size_t i = 0; i < sizeof SYMBOLS / sizeof *SYMBOLS; i++)
@@ -125,9 +134,9 @@ int ios_symbol(const char *icon, int px, unsigned char *out) {
   UIImage *img = [UIImage systemImageNamed:str(name) withConfiguration:conf];
   if (!img || img.size.width <= 0 || img.size.height <= 0)
     return 0;
-  CGColorSpaceRef gray = CGColorSpaceCreateDeviceGray();
-  CGContextRef c = CGBitmapContextCreate(NULL, px, px, 8, px, gray, (CGBitmapInfo)kCGImageAlphaOnly);
-  CGColorSpaceRelease(gray);
+  CGColorSpaceRef rgb = CGColorSpaceCreateDeviceRGB();
+  CGContextRef c = CGBitmapContextCreate(NULL, px, px, 8, (size_t)px * 4, rgb, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+  CGColorSpaceRelease(rgb);
   if (!c)
     return 0;
   CGFloat fit = MIN((px * 0.96) / img.size.width, (px * 0.96) / img.size.height), k = MIN(fit, 1.0);
@@ -135,13 +144,14 @@ int ios_symbol(const char *icon, int px, unsigned char *out) {
   CGContextTranslateCTM(c, 0, px);
   CGContextScaleCTM(c, 1, -1);
   UIGraphicsPushContext(c);
-  [[img imageWithTintColor:UIColor.blackColor] drawInRect:CGRectMake((px - s.width) / 2, (px - s.height) / 2, s.width,
-                                                                      s.height)];
+  [[img imageWithTintColor:UIColor.whiteColor renderingMode:UIImageRenderingModeAlwaysOriginal]
+      drawInRect:CGRectMake((px - s.width) / 2, (px - s.height) / 2, s.width, s.height)];
   UIGraphicsPopContext();
   const unsigned char *d = CGBitmapContextGetData(c);
   size_t row = CGBitmapContextGetBytesPerRow(c);
   for (int y = 0; y < px; y++)
-    memcpy(out + (size_t)y * px, d + (size_t)y * row, px);
+    for (int x = 0; x < px; x++)
+      out[(size_t)y * px + x] = d[(size_t)y * row + (size_t)x * 4 + 3]; /* the symbol's own coverage */
   CGContextRelease(c);
   return 1;
 }
@@ -197,10 +207,9 @@ void ios_tabs(const IosTab *t, int n, int selected, IosAct act) {
     tabs.selectedItem = nil;
   if (tabs.superview != v)
     [v addSubview:tabs];
-  CGFloat h = [tabs sizeThatFits:v.bounds.size].height;
-  if (h < 49)
-    h = 49;
-  h += v.safeAreaInsets.bottom;
+  CGFloat h = [tabs sizeThatFits:v.bounds.size].height; /* (the home indicator's room may be in it already) */
+  if (h < 49 + v.safeAreaInsets.bottom)
+    h = 49 + v.safeAreaInsets.bottom;
   CGRect f = CGRectMake(0, v.bounds.size.height - h, v.bounds.size.width, h);
   if (!CGRectEqualToRect(tabs.frame, f))
     tabs.frame = f;
@@ -476,8 +485,8 @@ void ios_dialog(int sheet, const char *title, const char *message, const IosChoi
                                         handler:^(UIAlertAction *x1) {
                                           answer(-1);
                                         }]];
-  if (sheet) {
-    CGFloat k = unit();
+  if (sheet && UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad) { /* (a phone's comes up from
+                                                                                             the bottom) */    CGFloat k = unit();
     CGRect r = CGRectMake(x * k, y * k, w * k, h * k);
     if (r.size.width <= 0 || r.size.height <= 0)
       r = CGRectMake(top.view.bounds.size.width / 2, top.view.bounds.size.height / 2, 1, 1);
