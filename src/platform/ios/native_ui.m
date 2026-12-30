@@ -24,19 +24,29 @@ static void post(IosAct act, int which, const char *text) {
   queue[nqueue].id = which;
   snprintf(queue[nqueue].text, sizeof queue[0].text, "%s", text ? text : "");
   nqueue++;
-  SDL_Event e; /* (a resting screen draws again, and the frame takes the tap) */
+  static Uint32 wake; /* (a resting screen draws again, and the frame takes the tap) */
+  if (!wake)
+    wake = SDL_RegisterEvents(1);
+  if (wake == (Uint32)-1)
+    return;
+  SDL_Event e;
   SDL_zero(e);
-  e.type = SDL_USEREVENT;
+  e.type = wake;
   SDL_PushEvent(&e);
 }
 
-static UIWindow *window(void) {
+static UIWindow *window(void) { /* SDL's (the keyboard's windows have controllers too) */
+  Class sdl = NSClassFromString(@"SDL_uikitviewcontroller");
+  UIWindow *any = nil;
   for (UIScene *s in UIApplication.sharedApplication.connectedScenes)
     if ([s isKindOfClass:UIWindowScene.class])
-      for (UIWindow *w in ((UIWindowScene *)s).windows)
-        if (w.rootViewController)
+      for (UIWindow *w in ((UIWindowScene *)s).windows) {
+        if (sdl && [w.rootViewController isKindOfClass:sdl])
           return w;
-  return nil;
+        if (!any && w.rootViewController && w.isKeyWindow)
+          any = w;
+      }
+  return any;
 }
 static UIViewController *root(void) {
   return window().rootViewController;
