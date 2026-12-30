@@ -4244,24 +4244,37 @@ static void card_peek(Board *b, const Row *r, int ri, int i, float x, float cw, 
   (void)opens;
 #endif
 }
-/* a desktop's ‹ ›: the row moves one title */
-static void row_step(int ri, int dir) {
+/* a desktop: the row moves n titles on (or back) */
+static void row_move(int ri, int n) {
   Board *b = cur();
   if (!b || ri < 0 || ri >= b->n || b->rows[ri].hidden)
     return;
   Row *r = &b->rows[ri];
   float step = step_of(r), last = fmaxf(0, 96 + col_last(r) * step + card_w(r) - SB_W), at = r->off.to;
-  int c = dir > 0 ? (int)floorf(at / step + 0.01f) + 1 : (int)ceilf(at / step - 0.01f) - 1;
+  int c = (n > 0 ? (int)floorf(at / step + 0.01f) : (int)ceilf(at / step - 0.01f)) + n;
   float off = fmaxf(0, fminf(last, c * step));
   if (fabsf(off - at) < 0.5f)
     return;
   topnav_leave();
   if (free_rows())
     scroll_begin(b);
-  tween_to(&r->off, off, 0.18f, EASE_ROW);
-  tween_to(&r->pos, off / step, 0.18f, EASE_ROW);
-  row_more(b, ri);
+  float dur = abs(n) > 1 ? 0.32f : 0.18f;
+  tween_to(&r->off, off, dur, EASE_ROW);
+  tween_to(&r->pos, off / step, dur, EASE_ROW);
+  row_more_at(b, ri, (int)(off / step) + abs(n)); /* (what the move lands on) */
   sound_focus();
+}
+/* the round arrows on the row: one title */
+static void row_step(int ri, int dir) {
+  row_move(ri, dir);
+}
+/* the small ‹ › in the row's heading: the next screenful */
+static void row_turn(int ri, int dir) {
+  Board *b = cur();
+  if (!b || ri < 0 || ri >= b->n)
+    return;
+  int vis = (int)((SB_W - 96 + RGAP) / step_of(&b->rows[ri]));
+  row_move(ri, dir * (vis > 1 ? vis : 1));
 }
 #if SB_WINDOWED || SB_POINTER
 /* a pointer (a desktop, a TV's Magic Remote): round arrows at the ends of the row in view, while the pointer is over
@@ -4339,7 +4352,7 @@ static void home_wheel_area(int row, int unused) {
 int board_wheel_row(float x, float y) {
   const Hit *hit = hit_at(x, y);
   return cur() && hit &&
-                 (hit->focus == card_focus || hit->act == row_page || hit->act == row_step ||
+                 (hit->focus == card_focus || hit->act == row_page || hit->act == row_step || hit->act == row_turn ||
                   hit->act == home_wheel_area)
              ? hit->a
              : -1;
@@ -4606,7 +4619,7 @@ static void row_position(const Row *r, int ri, float y, float lh, float off) {
     gfx_ring(bx, by, D, D, 3, 1.5f, WHITE_A(!can ? 28 : over ? 150 : 80));
     icon_draw((dir > 0) != rtl ? "k_right" : "k_left", bx + 9, by + 9, 22, WHITE_A(can ? 230 : 60));
     if (can)
-      hit_act(bx, by, D, D, row_step, ri, dir);
+      hit_act(bx, by, D, D, row_turn, ri, dir);
   }
   float right = edge - 2 * D - GAP - 20, tx = rtl ? SB_W - right : right - W, ty = y + lh / 2 - H / 2;
   float tw = fmaxf(16, W * view / total), at = (W - tw) * fminf(1, fmaxf(0, off / (total - view)));

@@ -1,15 +1,15 @@
 {
-  "version": "3.5.1",
+  "version": "3.5.2",
   "items": [
     {
       "icon": "g_bolt",
-      "title": "Named player buttons",
-      "text": "Square, readable controls while you watch. The TV style is unchanged."
+      "title": "Audio tracks as a list",
+      "text": "Every track in view while you watch, and Back now leaves the video."
     },
     {
       "icon": "wn_subs",
-      "title": "Easier rows",
-      "text": "Names under the posters, and ‹ › buttons that move a row one title at a time."
+      "title": "Faster rows",
+      "text": "‹ › by a row's name slides a full screen; the arrows on the row move one title."
     }
   ],
   "support": {

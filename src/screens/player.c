@@ -6250,6 +6250,12 @@ static void render_tray(int fresh) {
   tm_after();
 }
 static int subTab; /* the subtitle tab last used (kept while the app runs) */
+/* a desktop: the audio tracks as a list down the tray, all of them to see; the wheel moves it */
+static float listY;
+static int listShow; /* scroll the focused row into view on the next draw (it opened, or the keys moved) */
+static int list_tray(void) {
+  return desk_on() && !MAC_UI && (P.tray.kind == 3 || P.tray.kind == -3);
+}
 static void open_tray(int kind) {
   if (kids_restricted() && (kind == 1 || kind == 2 || kind == 5))
     return; /* (the episodes and the sources: see build_btns) */
@@ -6269,6 +6275,10 @@ static void open_tray(int kind) {
   P.tray.ntabs = 0;
   if (kind == 1)
     P.tray.season = P.tray.from = -1;
+  if (kind == 3) {
+    listY = 0;
+    listShow = 1;
+  }
   if (kind == 4) {
     load_emb_tracks();
     P.tray.tab = subTab;
@@ -6604,6 +6614,24 @@ static int tray_key(int k) {
       choose(tray_cur());
     else if (k == K_BACK)
       tray_back();
+    return 1;
+  }
+  if (list_tray()) { /* down the list; past the end, the button */
+    if (k == K_UP || k == K_DOWN) {
+      int n = step_in(P.tray.row, P.tray.n, P.tray.idx, k == K_DOWN ? 1 : -1);
+      if (n >= 0) {
+        P.tray.idx = n;
+        listShow = 1;
+      } else if (k == K_DOWN)
+        P.tray.onBtn = 1;
+      else
+        nudge_start(&P.nudge, k);
+    } else if (k == K_OK && tray_cur())
+      choose(tray_cur());
+    else if (k == K_BACK)
+      tray_back();
+    else
+      nudge_start(&P.nudge, k);
     return 1;
   }
   if (k == K_LEFT) {
@@ -9951,6 +9979,8 @@ static struct {
   float prX[2], prY[2], prW[2], prH[2];
   int src;
   float srcX, srcTop;
+  int list; /* the desktop's audio list */
+  float itemY[MAXROW], itemH[MAXROW], listTop, listH, listTot;
 } PG;
 /* the paused vignette and the art's shade, baked once into small alpha pictures the GPU stretches, as the page draws
    them into tiny canvases: one quad each, no rings or bands */
@@ -11559,12 +11589,61 @@ static float col_item_h(TItem *it) {
          : it->sub[0] ? 24 + text_line_height(24) + 2 + text_line_height(21)
                       : 30 + text_line_height(24);
 }
+static float list_row_h(const TItem *it) {
+  return it->k == 0 ? 56 : it->sub[0] ? 80 : 60;
+}
+static void draw_list(float ix, float top, float W, float h) {
+  float w = W - 2 - 60, x = ix + 30, max = fmaxf(0, PG.listTot - h), y = 0;
+  int fi = !P.tray.onBtn && P.tray.kind > 0 ? P.tray.idx : -1;
+  if (listShow && fi >= 0 && fi < P.tray.n) {
+    float at = 0;
+    for (int i = 0; i < fi; i++)
+      at += list_row_h(&P.tray.row[i]) + 6;
+    float rh = list_row_h(&P.tray.row[fi]);
+    if (at < listY)
+      listY = at;
+    else if (at + rh > listY + h)
+      listY = at + rh - h;
+    listShow = 0;
+  }
+  listY = fmaxf(0, fminf(max, listY));
+  PG.list = 1;
+  PG.listTop = top;
+  PG.listH = h;
+  PG.nrow = P.tray.n;
+  gfx_clip_push(x - 4, top, w + 8, h);
+  for (int i = 0; i < P.tray.n; i++) {
+    TItem *it = &P.tray.row[i];
+    float rh = list_row_h(it), ry = top + y - listY;
+    PG.itemY[i] = ry;
+    PG.itemH[i] = rh;
+    y += rh + 6;
+    if (ry + rh < top || ry > top + h)
+      continue;
+    int f = i == fi && it->k != 0;
+    if (it->k != 0) {
+      gfx_rrect(x, ry, w, rh, 3, WHITE_A(f ? 26 : 8));
+      if (it->on)
+        gfx_ring(x, ry, w, rh, 3, 1.5f, ACC2);
+    }
+    draw_card(it, x, ry, w, rh, f);
+    if (f)
+      gfx_rect(x, ry, 4, rh, ACC | 0xff000000u);
+  }
+  gfx_clip_pop();
+  if (max > 0) { /* where the list is */
+    float th = fmaxf(30, h * h / PG.listTot), ty = top + (h - th) * listY / max, bx = ix + W - 18;
+    gfx_rrect(bx, top, 5, h, 2, WHITE_A(20));
+    gfx_rrect(bx, ty, 5, th, 2, WHITE_A(120));
+  }
+}
 static void draw_tray(void) {
   int ak = P.tray.kind < 0 ? -P.tray.kind : P.tray.kind;
   PG.tray = 0;
   PG.ntab = 0;
   PG.nrow = 0;
   PG.src = 0;
+  PG.list = 0;
   if (!ak || P.tray.openA.v <= 0.001f)
     return;
   float L24 = text_line_height(24), L30 = text_line_height(30),
@@ -11597,13 +11676,20 @@ static void draw_tray(void) {
       if (hs[i] > rowH)
         rowH = hs[i];
     }
-  int srcs = ak == 2 || ak == 5;
+  int srcs = ak == 2 || ak == 5, list = list_tray();
   float colH = 6 + (6 + L18 + 14) + 294 + 4, listH = ak == 4 ? colH : srcs ? SRC_VH : rowH;
   float W = ak == 4 ? 56 + (P.tray.ncols ? P.tray.ncols : 4) * 282 -
                           10 /* the last column as far from the edge as the first */
             : srcs ? SRC_W
-                   : fminf(SB_W * 0.6f, 2 + 60 + fmaxf(rowW, hdW)),
-        H = 2 + 22 + hdH + 8 + listH + 8 + 20, x = SB_W - 72 - W, y;
+                   : fminf(SB_W * 0.6f, 2 + 60 + fmaxf(rowW, hdW));
+  if (list) { /* as tall as its rows, up to most of the screen; the rest scrolls */
+    PG.listTot = 0;
+    for (int i = 0; i < P.tray.n; i++)
+      PG.listTot += list_row_h(&P.tray.row[i]) + (i ? 6 : 0);
+    listH = fminf(PG.listTot, SB_H - 178 - 190 - (2 + 22 + hdH + 8 + 8 + 20)); /* (under the clock) */
+    W = fminf(820, SB_W - 144);
+  }
+  float H = 2 + 22 + hdH + 8 + listH + 8 + 20, x = SB_W - 72 - W, y;
   /* every tray takes the size of what is in it, and glides there when that changes (a group folded, a tab switched) */
   {
     static Mo tH, tW;
@@ -11901,6 +11987,8 @@ static void draw_tray(void) {
     gfx_clip_pop();
   } else if (srcs)
     draw_srcs(ix, lstTop, W);
+  else if (list)
+    draw_list(ix, lstTop + 8, W, listH);
   else { /* a row: the focused card second from the left, a lit plate (and an accent line) behind it */
     gfx_clip_push(ix, lstTop, W - 2, listH + 16);
     float want = P.tray.idx > 0 && P.tray.idx < P.tray.n ? 30 + xs[P.tray.idx - 1] - 8 : 0, mx = 60 + rowW - (W - 2);
@@ -12237,6 +12325,23 @@ static void ptr_tray(float x, float y, int down) {
       }
     return;
   }
+  if (PG.list) {
+    if (y < PG.listTop || y > PG.listTop + PG.listH || x < PG.x || x > PG.x + PG.w)
+      return;
+    for (int i = 0; i < PG.nrow && i < P.tray.n; i++)
+      if (y >= PG.itemY[i] && y <= PG.itemY[i] + PG.itemH[i]) {
+        TItem *it = &P.tray.row[i];
+        if (!focusable(it))
+          return;
+        P.tray.idx = i;
+        P.tray.zone = 0;
+        P.tray.onBtn = 0;
+        if (down)
+          choose(it);
+        return;
+      }
+    return;
+  }
   if (y < PG.rowY || y > PG.rowY + PG.rowH || x < PG.x || x > PG.x + PG.w)
     return;
   for (int i = 0; i < PG.nrow && i < P.tray.n; i++)
@@ -12265,6 +12370,11 @@ void player_wheel(float dx, float dy) {
   static VolWheel vw;
   if (!P.open || P.closing)
     return;
+  if (P.mode == 2 && PG.list && app_ptr_over(PG.x, PG.y, PG.w, PG.h)) { /* over the audio list: it scrolls */
+    listY -= dy * 90;
+    arm_hide();
+    return;
+  }
 #if SB_MAC_MENU
   int fine = plat_wheel_fine();
 #else

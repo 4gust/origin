@@ -159,7 +159,7 @@ A first Samsung build, not yet run on a Samsung TV. You install it with Apps2Sam
 A PC opens in the desktop style: the tabs in a sidebar, a denser layout and no remote-style focus until you use the arrow keys. It has its own look (warm ink and paper, square corners, serif headings, one brass accent), a plain title page with a season dropdown, Back and Close buttons, and named controls. The TV style is unchanged.
 
 - Settings > Appearance: **Interface style** (Desktop or TV), **Base resolution** (Automatic, which follows the window and display scaling, 1080p, 1440p or 4K) and **Interface size** (70 to 150%).
-- The wheel scrolls every page freely. The scrollbar at the side drags and says where you are; each row shows which of its titles are in view, names them under their posters and has ‹ › buttons that move it one title at a time.
+- The wheel scrolls every page freely. The scrollbar at the side drags and says where you are; each row shows which of its titles are in view and names them under their posters. The ‹ › by its name slides a screenful; the arrows on the row move one title.
 - Ctrl+wheel or Ctrl + / - / 0 zooms, PageUp, PageDown, Home and End scroll, Ctrl+F searches, F11 is fullscreen.
 - Intros and recaps skip by themselves on Windows (times from TheIntroDB, IntroDB and AniSkip; Settings > Playback).
 

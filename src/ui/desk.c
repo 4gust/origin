@@ -3,6 +3,7 @@
 #include "core/hit.h"
 #include "core/i18n.h"
 #include "core/keys.h"
+#include "screens/player.h"
 #include "ui/gfx.h"
 #include "ui/icon.h"
 #include "ui/text.h"
@@ -41,6 +42,10 @@ void desk_button(float x, float y, float w, const char *icon, const char *label,
 void desk_back_act(int a, int b) {
   (void)a;
   (void)b;
+  if (player_open() && !app_overlay) { /* over a film, K_BACK would only put the controls away: leave it */
+    player_close();
+    return;
+  }
   app_key(K_BACK, 1, 0);
   app_key(K_BACK, 0, 0);
 }
