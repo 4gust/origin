@@ -132,6 +132,8 @@ void ios_ui_log_geometry(SDL_Window *w, const char *why, int dw, int dh) {
    its hint when UIKit asks which turns are allowed; the system is asked to ask again */
 void ios_ui_orientation(int landscape) {
   BOOL pad = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+  if (pad)
+    landscape = 0; /* a tablet plays as it is held (forced sideways, iPadOS 26 shrank the app into a window) */
   SDL_SetHint(SDL_HINT_ORIENTATIONS, landscape ? "LandscapeLeft LandscapeRight"
                                       : pad     ? "Portrait PortraitUpsideDown LandscapeLeft LandscapeRight"
                                                 : "Portrait");

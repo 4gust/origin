@@ -1,15 +1,10 @@
 {
-  "version": "3.5.2",
+  "version": "3.6.0",
   "items": [
     {
       "icon": "g_bolt",
-      "title": "Audio tracks as a list",
-      "text": "Every track in view while you watch, and Back now leaves the video."
-    },
-    {
-      "icon": "wn_subs",
-      "title": "Faster rows",
-      "text": "‹ › by a row's name slides a full screen; the arrows on the row move one title."
+      "title": "iPhone and iPad, the iOS way",
+      "text": "The system's tab bar, Settings, search, menus and symbols. Windows and TV are unchanged."
     }
   ],
   "support": {

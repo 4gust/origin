@@ -49,6 +49,9 @@
 #include "core/form.h"
 #include "screens/saver.h"
 #include "screens/phone.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 #include "core/tmdb.h"
 #include "core/usenet.h"
 #include "core/nntp.h"
@@ -5337,6 +5340,109 @@ static void draw_phone(void) {
                     : (cats[S.cat].opts[S.idx].raw ? cats[S.cat].opts[S.idx].lb : T(cats[S.cat].opts[S.idx].lb)),
           lv > 0 || SCR == SCR_SET);
 }
+#if SB_IOS_NATIVE
+/* iOS: the same levels as UIKit's grouped tables (platform/ios/native_ui.m); a tap comes back as the phone's */
+static void ios_set_tap(int id, const char *t) {
+  (void)t;
+  if (S.zone == 2)
+    ph_pick(id, 0);
+  else if (S.zone == 1)
+    ph_row(id, 0);
+  else if (id < 0)
+    ph_lang(0, 0);
+  else
+    ph_cat(id, 0);
+}
+static void ios_set_back(int id, const char *t) {
+  (void)id;
+  (void)t;
+  app_back();
+}
+static void ios_settings(void) {
+  static IosRow rows[512];
+  static char text[512][3][200];
+  int n = 0, lv = S.zone == 2 ? 2 : S.zone == 1 ? 1 : 0;
+  const char *title = T("Settings"), *header = "";
+#define COPY(i, k, s) (snprintf(text[i][k], sizeof text[i][k], "%s", s), text[i][k])
+#define ROW(KIND, ID, SEC) \
+  (memset(&rows[n], 0, sizeof rows[n]), rows[n].kind = (KIND), rows[n].id = (ID), rows[n].section = (SEC))
+  if (lv == 0) {
+    header = S.acct;
+    int lc = cat_of(langS);
+    if (lc >= 0) {
+      char vb[160];
+      ROW(IOS_ROW_VALUE, -1, -1);
+      rows[n].title = COPY(n, 0, T("Language"));
+      rows[n].value = COPY(n, 1, val_text(&langS[0], vb, sizeof vb));
+      rows[n].symbol = ios_symbol_name(cats[lc].ic);
+      n++;
+    }
+    int sec = 0;
+    const char *g = NULL;
+    for (int i = 0; i < ncat && n < 512; i++) {
+      const Cat *c = &cats[i];
+      if (i == lc && c->n == 1)
+        continue;
+      if (c->g && c->g[0] && (!g || strcmp(c->g, g))) {
+        g = c->g;
+        sec++;
+      }
+      ROW(c->out ? IOS_ROW_DESTRUCTIVE : IOS_ROW_NAV, i, sec);
+      rows[n].title = COPY(n, 0, T(c->lb));
+      rows[n].symbol = ios_symbol_name(c->ic);
+      if (c->opts == supS && update_avail())
+        rows[n].detail = COPY(n, 2, T("Update available"));
+      n++;
+    }
+  } else if (lv == 1) {
+    Cat *c = &cats[S.cat];
+    title = T(c->lb);
+    for (int j = 0; j < c->n && n < 512; j++) {
+      Setting *o = &c->opts[j];
+      int sw = is_switch(o);
+      ROW(sw          ? IOS_ROW_SWITCH
+          : o->info   ? IOS_ROW_INFO
+          : o->action ? IOS_ROW_ACTION
+          : o->nopts  ? IOS_ROW_VALUE
+                      : IOS_ROW_ACTION,
+          j, 0);
+      if (!strcmp(o->k, "__logout"))
+        rows[n].kind = IOS_ROW_DESTRUCTIVE;
+      rows[n].off = o->off;
+      rows[n].title = COPY(n, 0, o->raw ? o->lb : T(o->lb));
+      if (o->ds[0])
+        rows[n].detail = COPY(n, 2, o->raw ? o->ds : ph_says(T(o->ds)));
+      if (sw)
+        rows[n].on = !strcmp(cur_val(o), "true");
+      else if (!o->action && (o->nopts || o->info)) {
+        char vb[160];
+        rows[n].value = COPY(n, 1, val_text(o, vb, sizeof vb));
+      }
+      n++;
+    }
+  } else {
+    const Setting *o = pick_setting();
+    const Setting *row = &cats[S.cat].opts[S.idx];
+    title = *tvList ? (tvPicker.raw ? tvPicker.lb : T(tvPicker.lb)) : (row->raw ? row->lb : T(row->lb));
+    const char *cur = cur_val(o);
+    for (int j = 0; j < o->nopts && n < 512; j++) {
+      char ob[160];
+      const char *lb = *tvList                   ? tv_label(j, ob, sizeof ob)
+                       : !strcmp(o->k, "uiLang") ? (!strcmp(o->opts[j].v, "auto")
+                                                        ? T1("Auto ({lang})", "lang", i18n_lang_name(i18n_tv_lang()))
+                                                        : i18n_lang_name(o->opts[j].v))
+                                                 : T(o->opts[j].lb);
+      ROW(IOS_ROW_CHECK, j, 0);
+      rows[n].title = COPY(n, 0, lb);
+      rows[n].on = *tvList ? tvSource && tvSource == j : choice_selected(o, j, cur);
+      n++;
+    }
+  }
+#undef COPY
+#undef ROW
+  ios_list(lv, title, header, rows, n, ios_set_tap, ios_set_back);
+}
+#endif
 static void tick_phone(float dt) {
   for (int i = 0; i < 3; i++)
     scroller_tick(&phS[i], dt);
@@ -5394,6 +5500,12 @@ static void draw(void) {
     int m = ph_mirror_begin(); /* (Arabic: as the phone's other pages) */
     if (editor.field)
       draw_text_editor();
+#if SB_IOS_NATIVE
+    else if (phone_native_page() && !(S.zone == 2 && ordMode)) { /* (an order is arranged on the page's own list) */
+      gfx_rect(0, 0, SB_W, SB_H, PAGE);
+      ios_settings();
+    }
+#endif
     else
       draw_phone();
     ph_mirror_end(m);

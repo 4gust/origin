@@ -1,6 +1,9 @@
 #include "core/file_read.h"
 #include "platform/plat.h"
 #include "ui/text.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 #include "ui/textcase.h"
 #include "ui/bidi.h"
 #include <SDL2/SDL.h>
@@ -645,6 +648,16 @@ int text_init(const char *assetDir, float surfaceScale) {
     return 0;
   sscale = surfaceScale;
   snprintf(p, sizeof p, "%s/fonts/OnestVariable.ttf", assetDir);
+#if SB_IOS_NATIVE /* iOS: San Francisco, the system's own, where FreeType can open it */
+  if (ios_system_font(p, sizeof p)) {
+    FT_Face probe;
+    if (!FT_New_Face(ft, p, 0, &probe))
+      FT_Done_Face(probe);
+    else
+      snprintf(p, sizeof p, "%s/fonts/OnestVariable.ttf", assetDir);
+  } else
+    snprintf(p, sizeof p, "%s/fonts/OnestVariable.ttf", assetDir);
+#endif
   fontLen[0] = read_file(p, &fontData[0]);
   if (!fontLen[0]) {
     fprintf(stderr, "[text] no font at %s\n", p);

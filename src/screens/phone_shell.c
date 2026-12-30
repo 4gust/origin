@@ -16,6 +16,12 @@
 #include "ui/icon.h"
 #include "ui/img.h"
 #include "ui/widgets.h"
+#include "screens/confirmcard.h"
+#include "screens/splash.h"
+#include "core/keys.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -83,15 +89,19 @@ static int tab_lit(int scr) {
 }
 static int tab_shown(void) {
   /* Settings is a page pushed over the tabs, with its own back arrow: on a phone no tab is lit there, so no bar (the
-     tablet's dock lights its profile) */
+     tablet's dock lights its profile). iOS: Settings is a tab of the system's bar */
   return !player_open() && (SCR == SCR_HOME || SCR == SCR_DISC || SCR == SCR_SEARCH || SCR == SCR_LIB ||
-                            SCR == SCR_VIDS || (SCR == SCR_SET && phone_is_tablet()));
+                            SCR == SCR_VIDS || (SCR == SCR_SET && (phone_is_tablet() || SB_IOS_NATIVE)));
 }
 float phone_content_top(void) {
-  return phone_top_inset() + (phone_is_tablet() ? 80 : 0); /* 12 + 56 dock + 12 breathing room */
+  return phone_top_inset() + (phone_is_tablet() && !SB_IOS_NATIVE ? 80 : 0); /* 12 + 56 dock + 12 breathing room */
 }
 float phone_bottom(void) {
   phone_insets();
+#if SB_IOS_NATIVE
+  if (tab_shown())
+    return SB_H - ios_tabs_height(); /* (the system's bar, the home indicator's room in it) */
+#endif
   return SB_H - inset_bottom - (tab_shown() && !phone_is_tablet() ? PH_TABBAR : 0);
 }
 float phone_top_inset(void) {
@@ -222,7 +232,7 @@ int phone_dock_bounds(float *x, float *y, float *w, float *h) {
                                   { DOCK_ANIME, 4, "Anime", NULL },          { DOCK_CATALOGUE, 3, "Catalogue", NULL },
                                   { DOCK_LIVE, 5, "Live TV", NULL },         { DOCK_VIDEOS, 6, "Videos", NULL },
                                   { DOCK_LIB, 0, "My List", NULL },          { DOCK_PROFILE, 0, NULL, NULL } };
-  if (!phone_is_tablet() || !dock_shown())
+  if (!phone_is_tablet() || !dock_shown() || SB_IOS_NATIVE)
     return 0;
   float total = 8;
   for (size_t i = 0; i < sizeof all / sizeof *all; i++)
@@ -300,9 +310,85 @@ static void bars_draw_page(void) {
   }
 }
 
+#if SB_IOS_NATIVE
+int phone_native_page(void) {
+  extern int welcome_is_open(void), profiles_is_open(void), kids_active(void), cwmenu_is(const Screen *);
+  return form_touch() && !splash_up() && !welcome_is_open() && !profiles_is_open() && !kids_active() &&
+         !player_open() && SCR != SCR_LOGIN && (!app_overlay || app_overlay == &confirmCard || cwmenu_is(app_overlay));
+}
+static void native_tab(int id, const char *t) {
+  (void)t;
+  if (id == SCR_SET) {
+    app_open_settings();
+    return;
+  }
+  tab_act(id, 0);
+}
+static void native_back(int id, const char *t) {
+  (void)id;
+  (void)t;
+  app_key(K_BACK, 1, 0);
+  app_key(K_BACK, 0, 0);
+}
+/* the pages the tabs open: Settings is one (with room for it: five at most before iOS adds "More") */
+static int native_settings_tab(void) {
+  int n = 0;
+  for (int i = 0; i < NTABS; i++)
+    n += tab_there(TABS[i].scr) != 0;
+  return n < 5;
+}
+void phone_native_bars(void) {
+  if (!phone_native_page()) {
+    /* a sheet of the app's own over the page: the swipe still puts it away */
+    if (form_touch() && app_overlay && !splash_up() && !player_open())
+      ios_edge_back(native_back);
+    return;
+  }
+  if (tab_shown()) {
+    static const char *symbols[] = { "house.fill", "magnifyingglass", "play.rectangle", "tv", "bookmark" };
+    static char title[6][48];
+    IosTab t[6];
+    int n = 0, selected = SCR == SCR_SET ? SCR_SET : -2;
+    for (int i = 0; i < NTABS; i++) {
+      if (!tab_there(TABS[i].scr))
+        continue;
+      snprintf(title[n], sizeof title[n], "%s", T(TABS[i].label));
+      t[n] = (IosTab){ TABS[i].scr, title[n], symbols[i] };
+      if (tab_lit(TABS[i].scr))
+        selected = TABS[i].scr;
+      n++;
+    }
+    if (native_settings_tab()) {
+      snprintf(title[n], sizeof title[n], "%s", T("Settings"));
+      t[n] = (IosTab){ SCR_SET, title[n], "gearshape" };
+      n++;
+    }
+    ios_tabs(t, n, selected, native_tab);
+  }
+  if (!(SCR == SCR_HOME || SCR == SCR_SEARCH || SCR == SCR_LIB || SCR == SCR_SET || SCR == SCR_VIDS) || app_overlay)
+    ios_edge_back(native_back);
+}
+int phone_has_settings_button(void) {
+  return !native_settings_tab();
+}
+#else
+int phone_native_page(void) {
+  return 0;
+}
+void phone_native_bars(void) {}
+int phone_has_settings_button(void) {
+  return 1;
+}
+#endif
+
 void phone_bars_draw(void) {
   int m = ph_mirror_begin();
+#if SB_IOS_NATIVE
+  (void)bars_draw_page;
+  phone_native_bars();
+#else
   bars_draw_page();
+#endif
   ph_mirror_end(m);
 }
 

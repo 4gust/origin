@@ -10,6 +10,9 @@
 #include "ui/text.h"
 #include "ui/glass.h"
 #include "ui/widgets.h"
+#if SB_IOS_NATIVE
+#include "platform/ios/native_ui.h"
+#endif
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -129,6 +132,12 @@ static void on_click(int a, int b) {
 static float ease_q(float x) {
   return x <= 0 ? 0 : x >= 1 ? 1 : 1 - powf(1 - x, 4);
 }
+#if SB_IOS_NATIVE
+static void native_answer(int id, const char *t) {
+  (void)t;
+  finish(id == 1);
+}
+#endif
 static void draw(void) {
   float op, dy, sc;
   if (C.open) {
@@ -145,6 +154,15 @@ static void draw(void) {
   }
   if (op <= 0.001f)
     return;
+#if SB_IOS_NATIVE
+  if (form_touch()) { /* iOS: the system's alert */
+    if (C.open) {
+      IosChoice yes = { C.yes, NULL, 1, 0 };
+      ios_dialog(0, C.title, C.info ? C.full : C.body, &yes, C.info ? 0 : 1, C.no, 0, 0, 0, 0, native_answer);
+    }
+    return;
+  }
+#endif
   if (form_touch() && !C.info) { /* a phone: the same question with a button for each answer */
     PhoneAnswer ans[2] = { { C.yes, on_click, 1 }, { C.no, on_click, 0 } };
     phone_ask(op, C.open, C.title, C.body, 0, ans, 2, on_click, 0);
