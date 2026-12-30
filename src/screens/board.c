@@ -32,6 +32,7 @@
 #include "core/store.h"
 #include "core/desktop.h"
 #include "ui/scrollbar.h"
+#include "ui/desk.h"
 #include "core/colstore.h"
 #include "core/httpd.h"
 #include "core/net.h"
@@ -289,8 +290,14 @@ static float card_w(const Row *r) {
 static float card_h(const Row *r) {
   return r->wide ? RW_H : RC_H;
 }
+#define NAME_H 30.0f
+/* a desktop: each poster's name stands under it */
+static int names_under(const Row *r) {
+  return desk_on() && !r->wide && !r->ntiles;
+}
 static float row_h(const Row *r) {
-  return (18 + text_line_height(31) + 26 + card_h(r) + 34 + r->extra) * (r->closing ? r->hk : 1);
+  return (18 + text_line_height(31) + 26 + card_h(r) + 34 + r->extra + (names_under(r) ? NAME_H : 0)) *
+         (r->closing ? r->hk : 1);
 } /* (a row closing: its height goes as the ones under it move up) */
 static float step_of(const Row *r) {
   return card_w(r) + RGAP + (r->rank ? RANK_W : 0);
@@ -521,7 +528,7 @@ static void row_clear(Row *r) {
 }
 /* the name at a card's foot: a row that asks for it, or an AniList cover in an Anime row (no logo to carry the name) */
 static int row_label(const Row *r, const Item *it) {
-  return r->label || (!r->poster && r->alIdx1 && !strncmp(it->id, "anilist:", 8));
+  return !names_under(r) && (r->label || (!r->poster && r->alIdx1 && !strncmp(it->id, "anilist:", 8)));
 }
 static Row *row_add(Board *b, const char *title, int wide, int label) {
   if (b->n >= MAXROWS)
@@ -4237,9 +4244,28 @@ static void card_peek(Board *b, const Row *r, int ri, int i, float x, float cw, 
   (void)opens;
 #endif
 }
+/* a desktop's ‹ ›: the row moves one title */
+static void row_step(int ri, int dir) {
+  Board *b = cur();
+  if (!b || ri < 0 || ri >= b->n || b->rows[ri].hidden)
+    return;
+  Row *r = &b->rows[ri];
+  float step = step_of(r), last = fmaxf(0, 96 + col_last(r) * step + card_w(r) - SB_W), at = r->off.to;
+  int c = dir > 0 ? (int)floorf(at / step + 0.01f) + 1 : (int)ceilf(at / step - 0.01f) - 1;
+  float off = fmaxf(0, fminf(last, c * step));
+  if (fabsf(off - at) < 0.5f)
+    return;
+  topnav_leave();
+  if (free_rows())
+    scroll_begin(b);
+  tween_to(&r->off, off, 0.18f, EASE_ROW);
+  tween_to(&r->pos, off / step, 0.18f, EASE_ROW);
+  row_more(b, ri);
+  sound_focus();
+}
 #if SB_WINDOWED || SB_POINTER
 /* a pointer (a desktop, a TV's Magic Remote): round arrows at the ends of the row in view, while the pointer is over
-   it; a click turns a page of cards, the first new one in the focused card's place */
+   it; a click turns a page of cards, the first new one in the focused card's place (a desktop: one title) */
 static void row_page(int ri, int dir) {
   Board *b = cur();
   if (!b || ri >= b->n)
@@ -4247,6 +4273,10 @@ static void row_page(int ri, int dir) {
   Row *r = &b->rows[ri];
   if (!r->items.n && !r->ntiles)
     return;
+  if (desk_on()) {
+    row_step(ri, dir);
+    return;
+  }
 #if SB_PRECISE_POINTER_NAV
   if (free_rows()) {
     board_home_wheel(ri, dir * (SB_W - 160) / 180, 0);
@@ -4309,7 +4339,8 @@ static void home_wheel_area(int row, int unused) {
 int board_wheel_row(float x, float y) {
   const Hit *hit = hit_at(x, y);
   return cur() && hit &&
-                 (hit->focus == card_focus || hit->act == row_page || hit->act == home_wheel_area)
+                 (hit->focus == card_focus || hit->act == row_page || hit->act == row_step ||
+                  hit->act == home_wheel_area)
              ? hit->a
              : -1;
 }
@@ -4548,7 +4579,7 @@ static void card_wide(Board *b, const Row *r, const Item *it, const CardPrep *cp
                   1); /* (Continue Watching as posters: the episode stays on the card as it opens) */
 }
 /* a desktop row's place in its titles, at its header's end: a track with the part in view, and the numbers */
-static void row_position(const Row *r, float y, float lh, float off) {
+static void row_position(const Row *r, int ri, float y, float lh, float off) {
   int n = r->ntiles ? r->ntiles : r->items.n;
   float step = step_of(r), view = SB_W - 96, total = col_last(r) * step + card_w(r);
   if (n < 2 || total <= view + 1)
@@ -4561,13 +4592,32 @@ static void row_position(const Row *r, float y, float lh, float off) {
   char s[48];
   snprintf(s, sizeof s, "%d\xe2\x80\x93%d / %d%s", first, last, n, r->more && !r->ntiles ? "+" : "");
   int rtl = app_rtl();
-  const float W = 120, H = 5;
-  float tx = rtl ? 52 : SB_W - 52 - W, ty = y + lh / 2 - H / 2;
+  const float W = 120, H = 5, D = 40, GAP = 8;
+  /* ‹ › at the end of the heading, the counter and its bar before them */
+  float by = y + lh / 2 - D / 2, edge = SB_W - 52, to = r->off.to, end = fmaxf(0, total - view);
+  for (int k = 0; k < 2; k++) {
+    int dir = k ? 1 : -1, can = dir > 0 ? to < end - 0.5f : to > 0.5f;
+    float bx = edge - D - (k ? 0 : D + GAP);
+    if (rtl)
+      bx = SB_W - bx - D;
+    int over = can && desk_over(bx, by, D, D);
+    if (over)
+      gfx_rrect(bx, by, D, D, 3, WHITE_A(28));
+    gfx_ring(bx, by, D, D, 3, 1.5f, WHITE_A(!can ? 28 : over ? 150 : 80));
+    icon_draw((dir > 0) != rtl ? "k_right" : "k_left", bx + 9, by + 9, 22, WHITE_A(can ? 230 : 60));
+    if (can)
+      hit_act(bx, by, D, D, row_step, ri, dir);
+  }
+  float right = edge - 2 * D - GAP - 20, tx = rtl ? SB_W - right : right - W, ty = y + lh / 2 - H / 2;
   float tw = fmaxf(16, W * view / total), at = (W - tw) * fminf(1, fmaxf(0, off / (total - view)));
   gfx_rrect(tx, ty, W, H, H / 2, WHITE_A(30));
   gfx_rrect(rtl ? tx + W - at - tw : tx + at, ty, tw, H, H / 2, WHITE_A(150));
   text_draw(s, rtl ? tx + W + 16 : tx - 16, y + (lh - text_line_height(22)) / 2, 22, 500, WHITE_A(130), 0, 0,
             rtl ? ALIGN_LEFT : ALIGN_RIGHT);
+}
+static void name_under(const Row *r, const Item *it, float x, float w, float y) {
+  if (names_under(r) && it->name[0])
+    text_draw(it->name, app_rtl() ? x + w - 2 : x + 2, y + 14, 22, 500, WHITE_A(205), 0, w - 4, ALIGN_START);
 }
 static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
   int rtl = app_rtl();
@@ -4597,7 +4647,7 @@ static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
     hit_act(0, y, SB_W, cy + ch - y, home_wheel_area, ri, 0);
 #endif
   if (desk_on() && ra > 0.5f)
-    row_position(r, y + 18, lh, off);
+    row_position(r, ri, y + 18, lh, off);
   int i0 = (int)(off / step) - 1, i1 = (int)((off + SB_W - 48) / step) + 1;
   if (i0 < 0)
     i0 = 0;
@@ -4660,6 +4710,7 @@ static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
       card_wide(b, r, &r->items.items[i], cp, x, ox, ow, cy, cw, ch, eki, rtl, 0);
       if (b->cine)
         cine_card_art(&r->items.items[i], ox, cy, ow, ch, eki, rtl);
+      name_under(r, &r->items.items[i], ox, ow, cy + ch);
       continue;
     }
     card_hit(x, cy, cw, ch, ri, i);
@@ -4676,6 +4727,7 @@ static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
     crop_logo(&r->items.items[i], cp, x, cy, cw, ch, 1);
     fill_card(r, i, x, cy, cw, ch, cp && cp->crop, 0);
     lift_end(lk, x, cy, cw, ch, CARD_R);
+    name_under(r, &r->items.items[i], x, cw, cy + ch);
   }
   if (ca < 1)
     gfx_opacity_pop();
@@ -4763,6 +4815,8 @@ static void row_draw(Board *b, Row *r, int ri, float y, int near, float rowA) {
     } /* the video shows through, under the card's own edge */
     if (b->cine && r->extra > 0)
       cine_details(b, rtl ? ox + ow : ox, cy + ch + 24, rtl);
+    else
+      name_under(r, &r->items.items[r->col], ox, ow, cy + ch);
     if (ra < 1)
       gfx_opacity_pop();
   }

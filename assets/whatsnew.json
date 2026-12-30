@@ -1,15 +1,15 @@
 {
-  "version": "3.5.0",
+  "version": "3.5.1",
   "items": [
     {
       "icon": "g_bolt",
-      "title": "A new desktop look",
-      "text": "Calm ink and paper, serif titles and named buttons. The TV style is unchanged."
+      "title": "Named player buttons",
+      "text": "Square, readable controls while you watch. The TV style is unchanged."
     },
     {
       "icon": "wn_subs",
-      "title": "A clearer title page",
-      "text": "Back buttons, a season dropdown, a readable episode list, and scrolling no longer selects."
+      "title": "Easier rows",
+      "text": "Names under the posters, and ‹ › buttons that move a row one title at a time."
     }
   ],
   "support": {

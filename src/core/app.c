@@ -2436,7 +2436,10 @@ static float win_button(float right, float cy, const char *icon, void (*act)(int
   tween_to(lit, over ? 1 : 0, 0.18f, EASE_CSS_EASE);
   tween_tick(lit, DT);
   hit_add(x, y, D, D, fs_none, act, 0, 0);
-  if (lit->v > 0.001f)
+  if (desk_on()) { /* a desktop: a square button, always seen */
+    gfx_rrect(x, y, D, D, 3, RGBA(0x14, 0x12, 0x0e, 190));
+    gfx_ring(x, y, D, D, 3, 1.5f, WHITE_A((int)(70 + 80 * lit->v)));
+  } else if (lit->v > 0.001f)
     gfx_rrect(x, y, D, D, D / 2, WHITE_A((int)(46 * lit->v)));
   icon_draw(icon, x + 14, y + 14, 32, col_mix(WHITE_A(204), WHITE_A(255), lit->v));
   return D + 16;

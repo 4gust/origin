@@ -432,7 +432,7 @@ static struct {
     float x0, x, y, w, lw;
     Mo dx;
   } btns[MAXBTN];
-  int nbtn, nL;
+  int nbtn, nL, osdFs;
   /* the page's classes as motions: the title block, bar and buttons, the clock, the shades, the paused label, the
      spinner, the loading line, the seek pill, the knob, the prompt, the subtitles' lift */
   Mo in, artA, ttlA, ttlX, ttlY, barA, barY, btnA, btnY, topR, topY, dim, dimT, vig, pzA, bufA, lnA, skA, skS, knA, prA,
@@ -4368,6 +4368,51 @@ static void sleep_label(char *out, size_t cap) {
   else
     snprintf(out, cap, "%s", T1("Sleep: {n} min", "n", n));
 }
+/* a desktop's controls are square buttons naming what they do, as the title page's; TV, phone and Mac keep theirs */
+#define NB_H 60.0f
+#define NB_GAP 12.0f
+static int named_btns(void) {
+  return desk_on() && !MAC_UI;
+}
+/* fs: the words' size; 0: icons only (the last resort on a very narrow window) */
+static float named_w(int k, int fs) {
+  if (!fs)
+    return NB_H;
+  float tw = !strcmp(P.btns[k].id, "pp") ? fmaxf(text_width(T("Play"), fs, 600, 0), text_width(T("Pause"), fs, 600, 0))
+                                         : text_width(P.btns[k].lb, fs, 600, 0);
+  return tw + (fs + 4) + fs * 0.5f + 2 * (fs - 4);
+}
+static void place_named(const OsdGeom *og) {
+  static const int FS[] = { 22, 19, 16, 0 };
+  float room = og->timeR - og->bx - 40;
+  for (int s = 0; s < 4; s++) {
+    P.osdFs = FS[s];
+    float need = 0;
+    for (int k = 0; k < P.nbtn; k++)
+      need += named_w(k, P.osdFs) + NB_GAP;
+    if (need <= room)
+      break;
+  }
+  float x = og->bx, y = og->rowTop + (og->rowH - NB_H) / 2;
+  for (int k = 0; k < P.nL; k++) {
+    P.btns[k].w = named_w(k, P.osdFs);
+    P.btns[k].x0 = x;
+    x += P.btns[k].w + NB_GAP;
+  }
+  x = og->timeR;
+  for (int k = P.nbtn - 1; k >= P.nL; k--) {
+    P.btns[k].w = named_w(k, P.osdFs);
+    x -= P.btns[k].w;
+    P.btns[k].x0 = x;
+    x -= NB_GAP;
+  }
+  for (int k = 0; k < P.nbtn; k++) {
+    P.btns[k].y = y;
+    P.btns[k].lw = 0;
+    mo_set(&P.btns[k].dx, 0);
+    P.btns[k].x = P.btns[k].x0;
+  }
+}
 static void build_btns(void) {
   const char *fid = P.nbtn && P.bIdx < P.nbtn ? P.btns[P.bIdx].id
                                               : NULL; /* the focus stays on the same button when the row changes */
@@ -4441,14 +4486,13 @@ static void build_btns(void) {
       if (!strcmp(P.btns[k].id, fid))
         P.bIdx = k;
   const OsdGeom og = osd_geom();
-  int named = desk_on() && !MAC_UI; /* a desktop: each button's name under it, always */
-  float slot[sizeof P.btns / sizeof *P.btns];
+  if (named_btns()) {
+    place_named(&og);
+    return;
+  }
   for (int k = 0; k < i; k++) {
-    P.btns[k].lw = P.btns[k].lb[0] && !MAC_UI && !named ? text_width(P.btns[k].lb, 24, 700, 0) + 22 : 0;
+    P.btns[k].lw = P.btns[k].lb[0] && !MAC_UI ? text_width(P.btns[k].lb, 24, 700, 0) + 22 : 0;
     P.btns[k].w = MAC_UI ? (P.btns[k].big ? 64 : 52) : P.btns[k].big ? 94 : 78;
-    slot[k] = P.btns[k].w;
-    if (named && P.btns[k].lb[0])
-      slot[k] = fmaxf(slot[k], text_width(P.btns[k].lb, 17, 600, 0) + 4);
   }
   /* where they sit before any slides aside (76 / 92 plus a 1 px edge): the left group from the left, the right group
    * from the right */
@@ -4456,14 +4500,14 @@ static void build_btns(void) {
   for (int k = 0; k < P.nL; k++) {
     if (P.btns[k].nx)
       x += MAC_UI ? 4 : 8;
-    P.btns[k].x0 = x + (slot[k] - P.btns[k].w) / 2;
+    P.btns[k].x0 = x;
     P.btns[k].y = og.rowTop + (og.rowH - P.btns[k].w) / 2;
-    x += slot[k] + (P.btns[k].big ? (MAC_UI ? 10 : 20) : 0);
+    x += P.btns[k].w + (P.btns[k].big ? (MAC_UI ? 10 : 20) : 0);
   }
   x = og.timeR;
   for (int k = i - 1; k >= P.nL; k--) {
-    x -= slot[k];
-    P.btns[k].x0 = x + (slot[k] - P.btns[k].w) / 2;
+    x -= P.btns[k].w;
+    P.btns[k].x0 = x;
     P.btns[k].y = MAC_UI ? og.rowTop + (og.rowH - P.btns[k].w) / 2 : SB_H - 54 - 94 + 8;
     x -= MAC_UI ? 8 : 18;
   }
@@ -4695,6 +4739,8 @@ static void set_aspect(const char *name) {
     snprintf(P.btns[b].lb, 48, "%s", T(N[n]));
     P.btns[b].lw = text_width(P.btns[b].lb, 24, 700, 0) + 22;
   } /* the button names the mode it is in */
+  if (named_btns())
+    build_btns(); /* (its width is its words') */
 }
 static void next_aspect(void) {
   static const char *A[3] = { "fit", "fill", "zoom" };
@@ -10554,6 +10600,26 @@ static void mac_title(float a) {
     txt_sh(line3, x, y + 4, 20, 500, WHITE_A(160), 0, 900, ALIGN_LEFT, 128);
   gfx_opacity_pop();
 }
+static void draw_named(int i, int f) {
+  float x = P.btns[i].x, y = P.btns[i].y, w = P.btns[i].w;
+  int fs = P.osdFs, play = !strcmp(P.btns[i].id, "pp");
+  const char *icon = play ? (paused() ? "p_play" : "p_pause") : P.btns[i].icon;
+  uint32_t ink = play || f ? DESK_INK : DESK_PAPER;
+  gfx_rrect(x, y, w, NB_H, 3, play ? ACC | 0xff000000u : f ? DESK_PAPER : RGBA(0x14, 0x12, 0x0e, 215));
+  if (!play && !f)
+    gfx_ring(x, y, w, NB_H, 3, 1.5f, WHITE_A(80));
+  if (play && f)
+    gfx_ring(x - 5, y - 5, w + 10, NB_H + 10, 5, 2.5f, DESK_PAPER);
+  if (!fs) {
+    icon_draw(icon, x + (w - 28) / 2, y + (NB_H - 28) / 2, 28, ink);
+    return;
+  }
+  const char *lb = play ? T(paused() ? "Play" : "Pause") : P.btns[i].lb;
+  float isz = fs + 4, gap = fs * 0.5f, tw = text_width(lb, fs, 600, 0), tx = x + (w - isz - gap - tw) / 2;
+  int rtl = app_rtl();
+  icon_draw(icon, rtl ? tx + tw + gap : tx, y + (NB_H - isz) / 2, isz, ink);
+  text_draw(lb, rtl ? tx : tx + isz + gap, y + (NB_H - text_line_height(fs)) / 2.0f, fs, 600, ink, 0, 0, ALIGN_LEFT);
+}
 static void draw_osd(void) {
   {
     float t = (float)now_();
@@ -10922,7 +10988,10 @@ static void draw_osd(void) {
       gfx_opacity_push(P.knA.v);
       if (MAC_UI)
         gfx_circle(kx, trkC, f || sk || hov ? 10 : 7, WHITE_A(255));
-      else if (f || sk) {
+      else if (named_btns()) { /* a desktop: a square mark, taller while it is moved */
+        float kh = f || sk || hov ? 34 : 24;
+        gfx_rrect(kx - 5, trkC - kh / 2, 10, kh, 2, DESK_PAPER);
+      } else if (f || sk) {
         gfx_circle(kx, trkC, 22, acc_a(0.5f));
         gfx_circle(kx, trkC, 15, WHITE_A(255));
       } else
@@ -10978,7 +11047,7 @@ static void draw_osd(void) {
                      app_dt()); /* the lit button: accent glass that stretches as it glides and settles round */
       if (fa > 0.001f && MAC_UI) /* the Mac: a soft round highlight behind the button under the pointer or the keys */
         gfx_rrect(P.focX.v, P.focY.v, P.focW.v, P.focH.v, P.focH.v / 2, WHITE_A((int)(46 * fa)));
-      else if (fa > 0.001f) {
+      else if (fa > 0.001f && !named_btns()) {
         float w0 = P.focW.v, h0 = P.focH.v, sw = w0 * (1 + 0.16f * sv), sh = h0 * (1 - 0.08f * sv),
               px = P.focX.v + w0 / 2 - sw / 2, py = P.focY.v + h0 / 2 - sh / 2;
         lglass_accent(px, py, sw, sh, sh / 2, fa);
@@ -11009,6 +11078,10 @@ static void draw_osd(void) {
                   0, ALIGN_LEFT);
     }
     for (int i = 0; i < P.nbtn; i++) {
+      if (named_btns()) {
+        draw_named(i, i == fi);
+        continue;
+      }
       float sz = P.btns[i].w, x = P.btns[i].x, y = P.btns[i].y;
       int f = i == fi;
       if (!f && !MAC_UI)
@@ -11018,8 +11091,6 @@ static void draw_osd(void) {
         isz = P.btns[i].big ? 38 : 28;
       float ix = x + sz / 2 - isz / 2, iy = y + sz / 2 - isz / 2;
       uint32_t ic = f && !MAC_UI ? ACC_FG : WHITE_A(255);
-      if (desk_on() && !MAC_UI && P.btns[i].lb[0])
-        text_draw(P.btns[i].lb, x + sz / 2, y + sz + 6, 17, 600, WHITE_A(f ? 255 : 190), 0, 0, ALIGN_CENTER);
       if (!strcmp(P.btns[i].id, "cc")) {
         cc_icon(ix, iy, isz, ic, f && !MAC_UI ? ACC : RGBA(30, 30, 34, 235));
         continue;

@@ -29,5 +29,5 @@ void desk_set_dpi(float d) {
   desk_apply();
 }
 float desk_sidebar_w(void) {
-  return gfx_full_w() >= 2100 ? 248.0f : 104.0f;
+  return gfx_full_w() >= 1400 ? 248.0f : 104.0f;
 }
