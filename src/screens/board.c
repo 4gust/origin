@@ -4256,8 +4256,10 @@ static void row_move(int ri, int n) {
   if (fabsf(off - at) < 0.5f)
     return;
   topnav_leave();
+#if SB_PRECISE_POINTER_NAV
   if (free_rows())
     scroll_begin(b);
+#endif
   float dur = abs(n) > 1 ? 0.32f : 0.18f;
   tween_to(&r->off, off, dur, EASE_ROW);
   tween_to(&r->pos, off / step, dur, EASE_ROW);
