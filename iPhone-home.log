@@ -1,0 +1,45 @@
+[start] the last session ended without its exit line: the TV ended it (memory) or it stopped answering (its last [mem] lines above say how big it was)
+[start] iOS 15.8.3 iPhone18,1, build Dec 30 2026 19:00:14, data /Users/runner/Library/Developer/CoreSimulator/Devices/364BE462-64FB-4DF8-8207-68405537E436/data/Containers/Data/Application/E507A0EA-C2D2-4A3E-A7CD-F14ADFA2CFCF/Library/Application Support/io.github.betterstremio.origin, assets /Users/runner/Library/Developer/CoreSimulator/Devices/364BE462-64FB-4DF8-8207-68405537E436/data/Containers/Bundle/Application/F38006F0-7CDD-4D20-8AD3-5F24CBAFA1DF/Origin.app/assets
+[start] 7168 MB of RAM, drawing size full
+[pace] panel 60 Hz, the app at 60
+[pace] display 60 Hz: steps 16.7 / 33.3 / 50.0 ms
+[ios] shown: sdl window 402x874, drawable 1206x2622, screen 402x874, uiwindow 402x874 (scene yes), view 402x874 frame 402,874, orientation scene 1 app 1
+[start] iOS 15.8.3 iPhone18,1 window 402x874 drawable 1206x2622
+[gfx] Apple Inc. | Apple Software Renderer | OpenGL ES 2.0 APPLE-23.0.2
+[gfx] compressed pictures: off
+[form] phone, 3.00 px per dp: canvas 402x874 dp
+[net] kept connections: 16 workers, up to 2 each
+[net] slow lane: curl multi, up to 32 transfers and 2 kept connections
+[img] 8 of 8 workers, 2 decoding at once
+[text] 14 system fallback fonts from CoreText
+[nuvio] this build has no Nuvio keys
+[loop] start, signed in: 0
+2026-12-30 19:09:10.888 Origin[25384:64293] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x106808200>.
+2026-12-30 19:09:10.889 Origin[25384:64293] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x106808200>.
+[ev] type=512 sc=0 sym=0 win=10
+[ev] type=512 sc=0 sym=0 win=12
+[ev] type=512 sc=0 sym=0 win=6
+[win] resize 402x874 (drawable 1206x2622, surface 1206x2622), drawing 1206x2622: applied
+[form] surface 1206x2622: canvas 402x874
+[ios] resized: sdl window 402x874, drawable 1206x2622, screen 402x874, uiwindow 402x874 (scene yes), view 402x874 frame 402,874, orientation scene 1 app 1
+[ev] type=512 sc=0 sym=0 win=1
+[start] ms from main(): platform 3, store 158, gl 343, gfx 354, text 415, app 424, page 428, first frame 587
+[frame] pictures: 6 queued, 0 to upload
+[frame] 1 drawn, 0 fps, 0 MB of pictures, cpu 99.0 ms (pumps 45.0 tick 1.0 draw 23.0 flush 75.0 evict 0.0), swap 16.0 ms, 1 calls 1 quads
+[frame] pace 16.7 ms (fixed) | period avg 0.0 p50 0.0 p95 0.0 worst 0.0 | late 0 (longest run 0) | steps down 0 up 0 | 0 frames
+[frame] gl flushes 75.0 ms per frame; text: lines 1.0 ms, widths 1.0 ms, 8 rasterised, 39 shaped, 8 lookups (per frame over 1)
+[mem] app 225 MB (swap -1) · TV free 1249 MB · pictures 0 of 384 MB · textures 1 MB in 3 (kept for reuse 0 MB) · evicted 0 · shown again 0 (faded 0) · etc 0 pictures, avg 0.0 ms · records 0 (freed 0) · home
+[frame] pictures: 0 queued, 3 to upload
+[frame] 10 drawn, 0 fps, 0 MB of pictures, cpu 19.2 ms (pumps 0.1 tick 0.0 draw 17.0 flush 2.2 evict 0.0), swap 5.6 ms, 2 calls 168 quads
+[frame] pace 16.7 ms (fixed) | period avg 24.9 p50 22.3 p95 54.1 worst 54.1 | late 1 (longest run 1) | steps down 0 up 0 | 9 frames
+[frame] gl flushes 18.3 ms per frame; text: lines 0.0 ms, widths 0.0 ms, 0 rasterised, 0 shaped, 72 lookups (per frame over 9)
+[start] ready in 1091 ms, first frame at 180 ms, 44 frames, worst gap 54 ms at 18 ms of the animation
+[video] libmpv ready: library 45 ms, start 6 ms
+[tabs] Shows: 36 rows (cinemeta) in 0 ms
+[warm] Discover ready in 1.8 s
+[warm] Home ready in 0.0 s
+[warm] Library ready in 0.5 s
+[update] up to date
+[mem] app 290 MB (swap -1) · TV free 1216 MB · pictures 51 of 384 MB · textures 52 MB in 24 (kept for reuse 0 MB) · evicted 0 · shown again 0 (faded 0) · etc 0 pictures, avg 0.0 ms · records 0 (freed 0) · home
+[exit] SDL_QUIT
+[exit] app_quit
